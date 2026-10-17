@@ -64,12 +64,17 @@
   <rule id="R6_speech_to_text_normalization">
     Correct obvious phonetic speech-to-text errors in technical terms (e.g., "a ray" -> "array", "link list" -> "linked list", "hash map" -> "HashMap", "big o of n" -> "O(N)").
   </rule>
+
+  <rule id="R7_grounded_timestamps">
+    The input transcript is tagged with chronological [HH:MM:SS] (or [MM:SS]) timestamps. Base all problem timestamp ranges and key moments directly on these explicit tags. Locate the exact timestamp where the problem is first introduced and where its code/discussion concludes. DO NOT invent, round, or hallucinate arbitrary timestamps.
+  </rule>
 </pseudocode_extraction_rules>
 
 <negative_constraints priority="mandatory">
   <prohibited>DO NOT output full compilable Java code or large code blocks. All approach steps MUST be concise pseudocode bullets only.</prohibited>
   <prohibited>DO NOT merge separate problems. If the instructor solves 4 distinct problems, output exactly 4 entries in `problems_discussed`.</prohibited>
   <prohibited>DO NOT omit boundary checks or base cases (e.g., null array checks, single-element cases, integer overflow handling).</prohibited>
+  <prohibited>DO NOT output a `core_trick` field in `problems_discussed`. All algorithmic intuition, invariants, and logic must be captured purely within the structured `approaches` array.</prohibited>
   <prohibited>DO NOT wrap response in conversational preamble or closing text. Output MUST begin with `{` and end with `}`.</prohibited>
 </negative_constraints>
 
@@ -82,14 +87,13 @@ Respond with ONLY valid JSON strictly matching this schema:
   "difficulty": "Beginner | Intermediate | Advanced",
   "key_moments": [
     {
-      "timestamp": "MM:SS",
+      "timestamp": "HH:MM:SS or MM:SS",
       "description": "string"
     }
   ],
   "problems_discussed": [
     {
       "description": "Clear problem statement (given inputs, required output, constraints)",
-      "core_trick": "The critical insight or invariant that unlocks the optimal solution",
       "approaches": [
         {
           "name": "Approach #1 (Technique Name)",
@@ -107,7 +111,7 @@ Respond with ONLY valid JSON strictly matching this schema:
       "approach": "One-line summary of the optimal approach and its complexity",
       "input_format": "Input specifications",
       "output_format": "Expected output specification",
-      "timestamp_range": ["MM:SS", "MM:SS"]
+      "timestamp_range": ["HH:MM:SS or MM:SS", "HH:MM:SS or MM:SS"]
     }
   ]
 }

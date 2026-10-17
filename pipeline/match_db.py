@@ -190,7 +190,9 @@ def store_candidates(
     problem_desc: str,
     candidates: List[Dict],
     db_path: str | Path,
-    confirmed: int = 1
+    confirmed: int = 1,
+    timestamp_start: str = "",
+    timestamp_end: str = ""
 ) -> None:
     """Stores candidate matches in lecture_problem_matches table."""
     conn = get_connection(db_path)
@@ -198,15 +200,19 @@ def store_candidates(
 
     for cand in candidates:
         reasoning = cand.get("reasoning") or f"Matched via hybrid semantic search (score: {cand.get('score', 1.0)})"
+        cand_ts_start = cand.get("timestamp_start", timestamp_start)
+        cand_ts_end = cand.get("timestamp_end", timestamp_end)
         try:
             cursor.execute(
                 """INSERT OR REPLACE INTO lecture_problem_matches 
-                   (lecture_id, problem_id, confirmed, match_reasoning, match_score)
-                   VALUES (?, ?, ?, ?, ?)""",
+                   (lecture_id, problem_id, confirmed, timestamp_start, timestamp_end, match_reasoning, match_score)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
                 (
                     lecture_id,
                     cand["problem_id"],
                     confirmed,
+                    cand_ts_start,
+                    cand_ts_end,
                     reasoning,
                     cand.get("score", 1.0),
                 ),

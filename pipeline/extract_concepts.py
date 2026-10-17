@@ -94,21 +94,39 @@ def process_extraction(
     with open(transcript_path, "r", encoding="utf-8") as f:
         transcript_data = json.load(f)
         
-    full_text = transcript_data.get("full_text") or transcript_data.get("text", "")
-    if not full_text and transcript_data.get("segments"):
-        full_text = "\n".join(s.get("text", "").strip() for s in transcript_data["segments"] if s.get("text"))
+    # Build transcript text: prefer timestamp-anchored text if segments exist
+    segments = transcript_data.get("segments", [])
+    if segments:
+        from pipeline.timestamp_aligner import build_timestamped_transcript
+        transcript_for_llm = build_timestamped_transcript(segments, interval_sec=30)
+    else:
+        transcript_for_llm = transcript_data.get("full_text") or transcript_data.get("text", "")
         
-    if not full_text:
+    if not transcript_for_llm:
         raise ValueError(f"No text or segments found in transcript for {lecture_id}")
         
     concepts = extract_concepts(
-        full_text,
+        transcript_for_llm,
         lecture_id,
         course_context=course_context,
         stream_callback=stream_callback,
         status_callback=status_callback
     )
     
+    # Ground and align extracted problem timestamps using ground-truth Whisper segments
+    raw_problems = concepts.get("problems_discussed", [])
+    raw_moments = concepts.get("key_moments", [])
+    total_dur = float(transcript_data.get("duration", 0.0))
+    if total_dur <= 0 and segments:
+        total_dur = float(segments[-1].get("end", 0.0))
+
+    if segments and raw_problems:
+        from pipeline.timestamp_aligner import align_problem_timestamps, align_key_moments
+        aligned_problems = align_problem_timestamps(raw_problems, segments, total_duration=total_dur)
+        aligned_moments = align_key_moments(raw_moments, aligned_problems, total_duration=total_dur)
+        concepts["problems_discussed"] = aligned_problems
+        concepts["key_moments"] = aligned_moments
+
     # Update DB
     lecture["topics"] = concepts.get("topics", [])
     lecture["techniques"] = concepts.get("techniques", [])
@@ -121,3 +139,4 @@ def process_extraction(
     upsert_lecture(DB_PATH, lecture)
     
     return concepts
+

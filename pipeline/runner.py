@@ -400,6 +400,13 @@ def run_full_pipeline_sync(
 
         _check_cancelled(lecture_id)
 
+        # Ensure timestamp grounding & match table synchronization
+        try:
+            from pipeline.timestamp_aligner import align_lecture_in_db
+            align_lecture_in_db(DB_PATH, lecture_id)
+        except Exception as ts_err:
+            logger.warning(f"Timestamp alignment warning for {lecture_id}: {ts_err}")
+
         # Mark lecture as identified in DB
         lecture = get_lecture(DB_PATH, lecture_id)
         if lecture:

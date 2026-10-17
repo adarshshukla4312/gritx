@@ -206,15 +206,24 @@ def process_identification(
             if new_id:
                 best_match = new_id
                 
-        if best_match:
-            store_candidates(lecture_id, orig_desc, [{
-                "problem_id": best_match,
-                "score": confidence,
-                "reasoning": reasoning
-            }], DB_PATH, confirmed=1)
-
+        ts_range = []
         if idx < len(problems_discussed) and isinstance(problems_discussed[idx], dict):
+            ts_range = problems_discussed[idx].get("timestamp_range", [])
             problems_discussed[idx]["matched_problem_id"] = best_match
+
+        ts_start = ts_range[0] if len(ts_range) == 2 else ""
+        ts_end = ts_range[1] if len(ts_range) == 2 else ""
+
+        if best_match:
+            store_candidates(
+                lecture_id, orig_desc, [{
+                    "problem_id": best_match,
+                    "score": confidence,
+                    "reasoning": reasoning
+                }], DB_PATH, confirmed=1,
+                timestamp_start=ts_start,
+                timestamp_end=ts_end
+            )
 
     # Auto-insert concept ladder problems to DB if missing
     for step in concept_ladder:
