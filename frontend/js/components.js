@@ -537,7 +537,7 @@ const Components = {
             <!-- Muted Secondary Footer Strip -->
             <div class="card-footer-strip">
                 <div class="card-meta-inline">
-                    ${ts.length === 2 ? `<span class="meta-item">${Icons.svg('clock', {class: 'icon-xs'})} ${Utils.escapeHtml(ts[0])} — ${Utils.escapeHtml(ts[1])}</span>` : ''}
+                    ${ts.length === 2 ? `<span class="meta-item">${Icons.svg('clock', {class: 'icon-xs'})} ${Utils.formatTimestampRange(ts)}</span>` : ''}
                     ${matchedProblem?.difficulty ? `<span class="meta-dot">•</span><span class="meta-item ${matchedProblem.difficulty.toLowerCase()}">${Utils.escapeHtml(matchedProblem.difficulty)}</span>` : ''}
                     ${hasApproaches ? `<span class="meta-dot">•</span><span class="meta-item approaches-count-pill">${approaches.length} Approaches</span>` : ''}
                     ${matchedProblem?.platform ? `<span class="meta-item muted">${Utils.escapeHtml(matchedProblem.platform)}</span>` : ''}
@@ -553,16 +553,12 @@ const Components = {
     },
 
     // ── Approach Card (Multi-Approach Systematic Walkthrough) ────────
-    approachCard(approach, index, totalApproaches) {
+    approachCard(approach, index, totalApproaches, problem = null, problemIdx = 0, lectureId = '') {
         if (!approach) return '';
         const name = approach.name || `Approach #${index + 1}`;
         const steps = Array.isArray(approach.steps) ? approach.steps : [];
         const timeComplexity = approach.time_complexity || '';
         const spaceComplexity = approach.space_complexity || '';
-        const code = approach.code || '';
-
-        // Safe clean filename for Java editor tab
-        const tabFilename = `Approach_${index + 1}.java`;
 
         return `
         <div class="approach-card">
@@ -601,22 +597,165 @@ const Components = {
                 <div class="approach-desc-text">${Utils.escapeHtml(approach.description)}</div>
             </div>` : '')}
 
-            ${code ? `
-            <div class="code-editor-card ij-editor-window approach-editor">
-                <div class="editor-topbar ij-topbar">
-                    <div class="ij-tab-group">
-                        <div class="editor-tab ij-active-tab">
-                            <span class="ij-file-icon" style="display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; background: #3574f0; color: #fff; font-weight: 700; font-size: 9.5px; border-radius: 3px; font-family: var(--font-sans-ui);">C</span>
-                            <span class="ij-tab-filename">${tabFilename}</span>
-                            <span class="ij-tab-close">✕</span>
+            ${Components.approachCodeBlock(approach, index, problem, problemIdx, lectureId)}
+        </div>`;
+    },
+
+    // ── Modern CodeBlock with Multi-Language Tabs & Frosted Synthesis UI ──
+    approachCodeBlock(approach, aIdx, problem = null, problemIdx = 0, lectureId = '', initialActiveLang = null) {
+        if (!approach) return '';
+        
+        let codes = {};
+        if (approach.codes && typeof approach.codes === 'object') {
+            codes = { ...approach.codes };
+        }
+        if (approach.code && !codes.java) {
+            codes.java = approach.code;
+        }
+
+        const LANG_DEFS = {
+            java: { name: 'Java', filename: `Solution.java`, label: 'Java 17', ext: 'java' },
+            python: { name: 'Python 3', filename: `solution.py`, label: 'Python 3', ext: 'py' },
+            cpp: { name: 'C++', filename: `solution.cpp`, label: 'C++20', ext: 'cpp' },
+            typescript: { name: 'TypeScript', filename: `solution.ts`, label: 'TypeScript', ext: 'ts' },
+            javascript: { name: 'JavaScript', filename: `solution.js`, label: 'JavaScript', ext: 'js' },
+            go: { name: 'Go', filename: `solution.go`, label: 'Go', ext: 'go' }
+        };
+
+        const availableLangs = Object.keys(codes);
+
+        // Case 1: No code generated yet -> Render blurred frosted placeholder with Generate Code button
+        if (availableLangs.length === 0) {
+            return `
+            <div class="approach-code-section" data-approach-idx="${aIdx}" data-problem-idx="${problemIdx}">
+                <div class="codeblock-frosted-container">
+                    <!-- Realistic blurred code mockup underneath -->
+                    <div class="codeblock-mock-backdrop" aria-hidden="true">
+                        <div class="codeblock-line"><span class="codeblock-gutter">1</span><span class="codeblock-content"><span class="cb-token cb-token-keyword">class</span> <span class="cb-token cb-token-type">Solution</span> {</span></div>
+                        <div class="codeblock-line"><span class="codeblock-gutter">2</span><span class="codeblock-content">&nbsp;&nbsp;&nbsp;&nbsp;<span class="cb-token cb-token-keyword">public</span> <span class="cb-token cb-token-type">int</span>[] <span class="cb-token cb-token-call">solve</span>(<span class="cb-token cb-token-type">int</span>[] nums) {</span></div>
+                        <div class="codeblock-line"><span class="codeblock-gutter">3</span><span class="codeblock-content">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cb-token cb-token-comment">// Invariant initialization from pseudocode</span></span></div>
+                        <div class="codeblock-line"><span class="codeblock-gutter">4</span><span class="codeblock-content">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cb-token cb-token-keyword">int</span> n = nums.length, last = 0;</span></div>
+                        <div class="codeblock-line"><span class="codeblock-gutter">5</span><span class="codeblock-content">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cb-token cb-token-keyword">for</span> (<span class="cb-token cb-token-keyword">int</span> i = 0; i &lt; n; i++) {</span></div>
+                        <div class="codeblock-line"><span class="codeblock-gutter">6</span><span class="codeblock-content">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cb-token cb-token-keyword">if</span> (condition) <span class="cb-token cb-token-keyword">continue</span>;</span></div>
+                        <div class="codeblock-line"><span class="codeblock-gutter">7</span><span class="codeblock-content">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;last++;</span></div>
+                        <div class="codeblock-line"><span class="codeblock-gutter">8</span><span class="codeblock-content">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;}</span></div>
+                        <div class="codeblock-line"><span class="codeblock-gutter">9</span><span class="codeblock-content">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cb-token cb-token-keyword">return</span> result;</span></div>
+                        <div class="codeblock-line"><span class="codeblock-gutter">10</span><span class="codeblock-content">&nbsp;&nbsp;&nbsp;&nbsp;}</span></div>
+                        <div class="codeblock-line"><span class="codeblock-gutter">11</span><span class="codeblock-content">}</span></div>
+                    </div>
+
+                    <!-- Frosted glass overlay -->
+                    <div class="codeblock-frosted-overlay">
+                        <div class="frosted-glass-card">
+                            <div class="frosted-badge">
+                                ${Icons.svg('code', {class: 'icon-xs'})}
+                                <span>Code Synthesis</span>
+                            </div>
+                            <h4 class="frosted-title">Implementation Code</h4>
+                            <p class="frosted-subtitle">Generate production-ready code directly for all approaches using DeepSeek V4.1 Flash.</p>
+                            
+                            <div class="frosted-controls">
+                                <div class="frosted-select-wrap">
+                                    <select class="frosted-lang-select" data-role="lang-select">
+                                        <option value="java" selected>☕ Java (OpenJDK 17)</option>
+                                        <option value="python">🐍 Python 3</option>
+                                        <option value="cpp">⚡ C++ (C++20)</option>
+                                        <option value="typescript">📘 TypeScript</option>
+                                        <option value="javascript">📜 JavaScript</option>
+                                        <option value="go">🐹 Go</option>
+                                    </select>
+                                </div>
+
+                                <button type="button" class="btn-primary frosted-action-btn" data-action="generate-code" data-approach-idx="${aIdx}" data-problem-idx="${problemIdx}">
+                                    ${Icons.svg('sparkles', {class: 'icon-sm'})}
+                                    <span>Generate Code (All Approaches)</span>
+                                </button>
+                            </div>
                         </div>
                     </div>
-                    <div class="editor-meta ij-meta">
-                        <span class="caption" style="font-size: 11px; color: #7a7e85; font-family: var(--font-mono);">Java 17 (OpenJDK)</span>
+                </div>
+            </div>`;
+        }
+
+        // Case 2: Code generated -> Render shadcn code-block tab strip + multi-language editor
+        const activeLang = initialActiveLang && codes[initialActiveLang] ? initialActiveLang : availableLangs[0];
+        const activeDef = LANG_DEFS[activeLang] || { name: activeLang.toUpperCase(), filename: `solution.${activeLang}`, label: activeLang };
+        const activeLines = (codes[activeLang] || '').split('\n');
+
+        return `
+        <div class="approach-code-section" data-approach-idx="${aIdx}" data-problem-idx="${problemIdx}">
+            <div class="codeblock-shell" data-slot="code-block">
+                <!-- Editor Tab Strip -->
+                <div class="codeblock-tab-strip">
+                    <div class="codeblock-tabs-left" role="tablist">
+                        ${availableLangs.map(lang => {
+                            const def = LANG_DEFS[lang] || { name: lang.toUpperCase(), filename: `solution.${lang}` };
+                            const isActive = lang === activeLang;
+                            return `
+                            <button type="button" class="codeblock-tab ${isActive ? 'active' : ''}" data-action="switch-code-tab" data-lang="${lang}" role="tab" aria-selected="${isActive ? 'true' : 'false'}">
+                                <span class="codeblock-tab-dot ${lang}"></span>
+                                <span class="codeblock-tab-filename">${Utils.escapeHtml(def.filename)}</span>
+                            </button>`;
+                        }).join('')}
+
+                        <!-- Add Language (+) Button & Dropdown -->
+                        <div class="codeblock-add-wrapper">
+                            <button type="button" class="codeblock-add-btn" data-action="open-add-lang" title="Generate code in another language for all approaches">
+                                ${Icons.svg('plus', {class: 'icon-xs'})}
+                                <span>Add Language</span>
+                            </button>
+                            <div class="codeblock-add-dropdown">
+                                <div class="dropdown-header">Synthesize in Language (All Approaches)</div>
+                                ${Object.entries(LANG_DEFS).map(([lKey, lDef]) => {
+                                    const isAlready = !!codes[lKey];
+                                    return `
+                                    <button type="button" class="dropdown-item ${isAlready ? 'already-generated' : ''}" data-action="select-add-lang" data-lang="${lKey}" data-approach-idx="${aIdx}" data-problem-idx="${problemIdx}">
+                                        <span class="codeblock-tab-dot ${lKey}"></span>
+                                        <span>${Utils.escapeHtml(lDef.name)}</span>
+                                        ${isAlready ? '<span class="item-tag">Active</span>' : ''}
+                                    </button>`;
+                                }).join('')}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Copy Button pinned to right edge -->
+                    <button type="button" class="codeblock-copy-btn" data-action="copy-code-tab" title="Copy code to clipboard">
+                        ${Icons.svg('copy', {class: 'icon-xs copy-icon-default'})}
+                        ${Icons.svg('check', {class: 'icon-xs copy-icon-checked', style: 'display: none;'})}
+                        <span class="copy-label">Copy</span>
+                    </button>
+                </div>
+
+                <!-- Code Panels Area -->
+                <div class="codeblock-panels-area">
+                    ${availableLangs.map(lang => {
+                        const codeStr = codes[lang] || '';
+                        const linesCount = codeStr.split('\n').length;
+                        const isPanelActive = lang === activeLang;
+                        return `
+                        <div class="codeblock-lang-panel ${isPanelActive ? 'active' : ''}" data-lang="${lang}" data-line-count="${linesCount}">
+                            <div class="codeblock-scroll-container">
+                                <pre class="codeblock-pre"><code>${Utils.highlightCode(codeStr, lang)}</code></pre>
+                            </div>
+                            <pre class="codeblock-raw" style="display: none;"><code>${Utils.escapeHtml(codeStr)}</code></pre>
+                        </div>`;
+                    }).join('')}
+                </div>
+
+                <!-- Bottom Status Bar -->
+                <div class="codeblock-status-bar">
+                    <div class="codeblock-status-left">
+                        <span class="codeblock-status-lang">${Utils.escapeHtml(activeDef.name.toUpperCase())}</span>
+                        <span class="status-dot">·</span>
+                        <span class="codeblock-status-lines">${activeLines.length} lines</span>
+                    </div>
+                    <div class="codeblock-status-right">
+                        ${Icons.svg('sparkles', {class: 'icon-xs', style: 'color: #38bdf8;'})}
+                        <span>DeepSeek V4.1 Flash</span>
                     </div>
                 </div>
-                ${Components.codeBlock(code, 'java')}
-            </div>` : ''}
+            </div>
         </div>`;
     },
 
@@ -648,7 +787,7 @@ const Components = {
                 <div class="command-bar-left">
                     <div class="flex-row gap-sm" style="align-items: center; flex-wrap: wrap;">
                         <span style="font-family: var(--font-mono); font-size: 12.5px; font-weight: 700; color: #e2e8f0;">Problem ${numStr} <span style="color: #64748b; font-weight: 500;">/ ${String(totalProblems).padStart(2, '0')}</span></span>
-                        ${ts.length === 2 ? `<span style="display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-size: 11px; color: #94a3b8; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 2px 7px; border-radius: 4px;">${Icons.svg('clock', {class: 'icon-xs'})} ${Utils.escapeHtml(ts[0])} — ${Utils.escapeHtml(ts[1])}</span>` : ''}
+                        ${ts.length === 2 ? `<span style="display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-size: 11px; color: #94a3b8; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 2px 7px; border-radius: 4px;">${Icons.svg('clock', {class: 'icon-xs'})} ${Utils.formatTimestampRange(ts)}</span>` : ''}
                         ${matchedProblem ? Components.difficultyBadge(matchedProblem.difficulty) : '<span style="font-size: 11px; font-family: var(--font-mono); color: #93c5fd; background: rgba(59,130,246,0.08); border: 1px solid rgba(59,130,246,0.2); padding: 2px 7px; border-radius: 4px;">Lecture Discussion</span>'}
                     </div>
                 </div>
@@ -684,18 +823,6 @@ const Components = {
                 </div>` : ''}
             </div>
 
-            <!-- Core Trick & Intuition Banner -->
-            ${trick ? `
-            <div class="strategy-callout-card trick">
-                <div class="callout-header">
-                    ${Icons.svg('zap', {class: 'icon-sm callout-icon'})}
-                    <span>Core Trick & Algorithmic Intuition</span>
-                </div>
-                <div class="callout-body">
-                    ${Utils.escapeHtml(trick)}
-                </div>
-            </div>` : ''}
-
             <!-- Multi-Approach Section (New Structured Format) or Fallback -->
             ${(() => {
                 const approaches = Array.isArray(problem.approaches) ? problem.approaches : [];
@@ -703,11 +830,19 @@ const Components = {
                     return `
                     <div class="approaches-section">
                         <div class="approaches-section-header">
-                            <div class="approaches-section-title">
-                                ${Icons.svg('layers', {class: 'icon-sm callout-icon'})}
-                                <span>Algorithmic Approaches (${approaches.length})</span>
+                            <div class="approaches-header-left">
+                                <div class="approaches-section-title">
+                                    ${Icons.svg('layers', {class: 'icon-sm callout-icon'})}
+                                    <span>Algorithmic Approaches (${approaches.length})</span>
+                                </div>
+                                <span class="approaches-section-sub">Select an approach tab below to switch strategies</span>
                             </div>
-                            <span class="approaches-section-sub">Select an approach tab below to switch strategies</span>
+                            <div class="approaches-header-actions">
+                                <button type="button" class="btn-ghost btn-sm generate-all-approaches-btn" data-action="generate-all-approaches" data-problem-idx="${index}" title="Synthesize solutions for all ${approaches.length} approaches with DeepSeek V4.1 Flash">
+                                    ${Icons.svg('sparkles', {class: 'icon-xs', style: 'color: #38bdf8;'})}
+                                    <span>Generate Code (All Approaches)</span>
+                                </button>
+                            </div>
                         </div>
 
                         <!-- Discrete Tab Switcher (Interactive Strategy Navigator) -->
@@ -732,7 +867,7 @@ const Components = {
                         <div class="approaches-tab-panels">
                             ${approaches.map((appr, aIdx) => `
                                 <div class="approach-tab-panel ${aIdx === 0 ? 'active' : ''}" data-approach-panel="${aIdx}" role="tabpanel">
-                                    ${Components.approachCard(appr, aIdx, approaches.length)}
+                                    ${Components.approachCard(appr, aIdx, approaches.length, problem, index, lecture?.id)}
                                 </div>
                             `).join('')}
                         </div>
@@ -1300,51 +1435,58 @@ const Components = {
             { bottleneck: 'Continuous dynamic extremes (min / max)', technique: 'Priority Queue (Min/Max Heap)', gain: 'O(N log N) → O(N log K)' }
         ];
 
+        const stageIcons = {
+            'stage1': 'compass',
+            'stage2': 'box',
+            'stage3': 'zap',
+            'stage4': 'file-text',
+            'stage5': 'code',
+            'stage6': 'brain',
+            'stage_bonus': 'message-square'
+        };
+
         const totalItems = stages.reduce((acc, s) => acc + s.items.length, 0);
 
         return `
         <div class="methodology-checklist-card ${isEmbedded ? 'embedded' : ''}" id="checklistCard-${Utils.escapeHtml(scope)}" data-scope="${Utils.escapeHtml(scope)}">
-            <!-- Professional Header -->
+            <!-- Streamlined Header -->
             <div class="checklist-header">
                 <div class="checklist-header-left">
-                    <h3 class="checklist-title">${Utils.escapeHtml(title)}</h3>
+                    <div class="checklist-title-row">
+                        <h3 class="checklist-title">
+                            <span class="checklist-sparkle-icon">${Icons.svg('sparkles', {class: 'icon-xs'})}</span>
+                            <span>${Utils.escapeHtml(title)}</span>
+                        </h3>
+                        <span class="checklist-stage-pill" id="stageCounter-${Utils.escapeHtml(scope)}">0 of 7 Stages</span>
+                    </div>
                     <p class="checklist-philosophy">
-                        An intuition-first engineering workflow: extract constraints, anchor brute-force, eliminate redundancies, dry-run on paper, and defend complexities.
+                        Intuition-first workflow: constraints & bounds → brute force → optimization → paper dry run → code.
                     </p>
                 </div>
 
-                <div class="checklist-header-actions">
+                <div class="checklist-header-right">
+                    <div class="checklist-stat-badge">
+                        <span class="counter-text" id="itemCounter-${Utils.escapeHtml(scope)}">0 / ${totalItems} Checked</span>
+                        <span class="progress-pct-badge" id="percentLabel-${Utils.escapeHtml(scope)}">0%</span>
+                    </div>
+
                     <div class="checklist-btn-group">
-                        <button type="button" class="btn-ghost btn-sm" data-action="toggle-verbal-mode" data-scope="${Utils.escapeHtml(scope)}" title="Highlight Live Interview Think-Out-Loud protocol">
-                            ${Icons.svg('message-square', {class: 'icon-xs'})} <span class="verbal-mode-text">Interview Protocol</span>
+                        <button type="button" class="btn-ghost btn-sm" data-action="toggle-verbal-mode" data-scope="${Utils.escapeHtml(scope)}" title="Interview Think-Out-Loud protocol">
+                            ${Icons.svg('message-square', {class: 'icon-xs'})} Interview
                         </button>
-                        <button type="button" class="btn-ghost btn-sm" data-action="toggle-all-stages" data-scope="${Utils.escapeHtml(scope)}" title="Expand or collapse all stages">
-                            ${Icons.svg('layers', {class: 'icon-xs'})} <span class="toggle-stages-text">Toggle All</span>
+                        <button type="button" class="btn-ghost btn-sm" data-action="toggle-all-stages" data-scope="${Utils.escapeHtml(scope)}" title="Toggle All Stages">
+                            ${Icons.svg('layers', {class: 'icon-xs'})} Toggle
                         </button>
-                        <button type="button" class="btn-ghost btn-sm" data-action="reset-checklist" data-scope="${Utils.escapeHtml(scope)}" title="Reset checked items">
-                            ${Icons.svg('refresh-cw', {class: 'icon-xs'})} Reset
+                        <button type="button" class="btn-ghost btn-sm btn-icon-only" data-action="reset-checklist" data-scope="${Utils.escapeHtml(scope)}" title="Reset items">
+                            ${Icons.svg('refresh-cw', {class: 'icon-xs'})}
                         </button>
                     </div>
                 </div>
             </div>
 
-            <!-- Sleek Minimal Progress Meter -->
-            <div class="checklist-progress-card">
-                <div class="checklist-progress-top">
-                    <div class="flex-row gap-xs" style="align-items: center;">
-                        ${Icons.svg('activity', {class: 'icon-xs', style: 'color: var(--color-accent-green);'})}
-                        <span class="progress-title">Protocol Completion</span>
-                    </div>
-                    <div class="flex-row gap-sm" style="align-items: center;">
-                        <span class="caption" id="stageCounter-${Utils.escapeHtml(scope)}" style="color: #94a3b8; font-family: var(--font-mono); font-size: 11.5px;">0 of 7 Stages Complete</span>
-                        <span class="meta-dot">•</span>
-                        <span class="caption" id="itemCounter-${Utils.escapeHtml(scope)}" style="color: #94a3b8; font-family: var(--font-mono); font-size: 11.5px;">0 / ${totalItems} Checked</span>
-                        <span class="badge-pill progress-pct-badge" id="percentLabel-${Utils.escapeHtml(scope)}">0%</span>
-                    </div>
-                </div>
-                <div class="progress-bar-track" style="height: 4px; margin-bottom: 0; background: rgba(255,255,255,0.04); border-color: rgba(255,255,255,0.06);">
-                    <div class="progress-bar-fill checklist-fill" id="checklistFill-${Utils.escapeHtml(scope)}" style="width: 0%;"></div>
-                </div>
+            <!-- Integrated Hairline Progress Bar -->
+            <div class="checklist-progress-line-track">
+                <div class="checklist-progress-line-fill checklist-fill" id="checklistFill-${Utils.escapeHtml(scope)}" style="width: 0%;"></div>
             </div>
 
             <!-- Stage Accordions -->
@@ -1357,12 +1499,9 @@ const Components = {
                         <div class="stage-accordion-header" data-action="toggle-stage" data-target="stageBody-${Utils.escapeHtml(scope)}-${stage.id}">
                             <div class="stage-header-title-group">
                                 <span class="stage-index-token">${stage.num}</span>
-                                <div style="flex: 1; min-width: 0;">
-                                    <div class="stage-title-row">
-                                        <span class="stage-heading">${Utils.escapeHtml(stage.title)}</span>
-                                        ${stage.badge ? `<span class="tag-pill stage-meta-pill">${Utils.escapeHtml(stage.badge)}</span>` : ''}
-                                    </div>
-                                    <p class="stage-summary-text">${Utils.escapeHtml(stage.summary)}</p>
+                                <div class="stage-title-row">
+                                    <span class="stage-heading">${Utils.escapeHtml(stage.title)}</span>
+                                    ${stage.badge ? `<span class="tag-pill stage-meta-pill">${Utils.escapeHtml(stage.badge)}</span>` : ''}
                                 </div>
                             </div>
 
@@ -1374,20 +1513,34 @@ const Components = {
 
                         <!-- Stage Content Body -->
                         <div class="stage-accordion-body" id="stageBody-${Utils.escapeHtml(scope)}-${stage.id}" style="${isOpen ? '' : 'display: none;'}">
+                            <div class="stage-body-summary">${Utils.escapeHtml(stage.summary)}</div>
+
                             <!-- Checklist Items -->
                             <div class="stage-items-list">
                                 ${stage.items.map(item => `
                                     <label class="checklist-item-row" for="chk_${Utils.escapeHtml(scope)}_${item.id}">
-                                        <input type="checkbox" 
-                                            class="methodology-checkbox" 
-                                            id="chk_${Utils.escapeHtml(scope)}_${item.id}"
-                                            data-scope="${Utils.escapeHtml(scope)}"
-                                            data-stage="${stage.id}"
-                                            data-item="${item.id}">
+                                        <div class="checkbox-container">
+                                            <input type="checkbox" 
+                                                class="methodology-checkbox" 
+                                                id="chk_${Utils.escapeHtml(scope)}_${item.id}"
+                                                data-scope="${Utils.escapeHtml(scope)}"
+                                                data-stage="${stage.id}"
+                                                data-item="${item.id}">
+                                            <span class="custom-check-pill" aria-hidden="true">
+                                                <svg class="check-mark-icon" viewBox="0 0 16 16" fill="none">
+                                                    <path d="M3 8.5L6.5 12L13 4.5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                                                </svg>
+                                            </span>
+                                        </div>
                                         <div class="item-text-group">
                                             <div class="item-label">${Utils.escapeHtml(item.label)}</div>
                                             <div class="item-desc">${Utils.escapeHtml(item.desc)}</div>
-                                            ${item.tip ? `<div class="item-tip">${Icons.svg('lightbulb', {class: 'icon-xs'})} ${Utils.escapeHtml(item.tip)}</div>` : ''}
+                                            ${item.tip ? `
+                                                <div class="item-tip-inline">
+                                                    ${Icons.svg('lightbulb', {class: 'icon-xs'})}
+                                                    <span>${Utils.escapeHtml(item.tip)}</span>
+                                                </div>
+                                            ` : ''}
                                         </div>
                                     </label>
                                 `).join('')}
@@ -1586,7 +1739,7 @@ const Components = {
                                             <span class="flashcard-verified-pill">
                                                 ${Icons.svg('check-circle-2', {class: 'icon-xs'})} Verified Solution
                                             </span>
-                                            ${ts ? `<span class="flashcard-timestamp-pill">${Icons.svg('clock', {class: 'icon-xs'})} ${Utils.escapeHtml(ts)}</span>` : ''}
+                                            ${ts ? `<span class="flashcard-timestamp-pill">${Icons.svg('clock', {class: 'icon-xs'})} ${Utils.formatTimestamp(ts)}</span>` : ''}
                                         </div>
                                         <span class="flashcard-index-token">${numStr} / ${String(total).padStart(2, '0')}</span>
                                     </div>

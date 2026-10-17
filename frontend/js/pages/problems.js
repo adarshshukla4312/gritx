@@ -157,6 +157,127 @@ const ProblemsPage = {
                 return;
             }
 
+            // 2.6 Modern CodeBlock Actions
+            // (a) Switch Code Language Tab
+            const switchCodeTabBtn = e.target.closest('[data-action="switch-code-tab"]');
+            if (switchCodeTabBtn) {
+                const targetLang = switchCodeTabBtn.dataset.lang;
+                const shell = switchCodeTabBtn.closest('.codeblock-shell');
+                if (shell && targetLang) {
+                    shell.querySelectorAll('[data-action="switch-code-tab"]').forEach(btn => {
+                        const isTarget = btn.dataset.lang === targetLang;
+                        btn.classList.toggle('active', isTarget);
+                        btn.setAttribute('aria-selected', isTarget ? 'true' : 'false');
+                    });
+                    shell.querySelectorAll('.codeblock-lang-panel').forEach(panel => {
+                        panel.classList.toggle('active', panel.dataset.lang === targetLang);
+                    });
+                    const activePanel = shell.querySelector(`.codeblock-lang-panel[data-lang="${targetLang}"]`);
+                    const lineCount = activePanel ? activePanel.dataset.lineCount : '0';
+                    const statusLang = shell.querySelector('.codeblock-status-lang');
+                    const statusLines = shell.querySelector('.codeblock-status-lines');
+                    if (statusLang) statusLang.textContent = targetLang.toUpperCase();
+                    if (statusLines) statusLines.textContent = `${lineCount} ${lineCount === '1' ? 'line' : 'lines'}`;
+                }
+                return;
+            }
+
+            // (b) Copy Code from Active Tab
+            const copyCodeTabBtn = e.target.closest('[data-action="copy-code-tab"]');
+            if (copyCodeTabBtn) {
+                const shell = copyCodeTabBtn.closest('.codeblock-shell');
+                const activePanel = shell?.querySelector('.codeblock-lang-panel.active');
+                const rawEl = activePanel?.querySelector('.codeblock-raw code') || activePanel?.querySelector('code');
+                if (rawEl) {
+                    await Utils.copyToClipboard(rawEl.innerText || rawEl.textContent, copyCodeTabBtn);
+                    const defaultIcon = copyCodeTabBtn.querySelector('.copy-icon-default');
+                    const checkedIcon = copyCodeTabBtn.querySelector('.copy-icon-checked');
+                    const label = copyCodeTabBtn.querySelector('.copy-label');
+                    if (defaultIcon && checkedIcon) {
+                        defaultIcon.style.display = 'none';
+                        checkedIcon.style.display = 'inline-block';
+                        if (label) label.textContent = 'Copied';
+                        copyCodeTabBtn.classList.add('copied');
+                        setTimeout(() => {
+                            defaultIcon.style.display = 'inline-block';
+                            checkedIcon.style.display = 'none';
+                            if (label) label.textContent = 'Copy';
+                            copyCodeTabBtn.classList.remove('copied');
+                        }, 2000);
+                    }
+                }
+                return;
+            }
+
+            // (c) Open / Toggle Add Language Menu
+            const openAddLangBtn = e.target.closest('[data-action="open-add-lang"]');
+            if (openAddLangBtn) {
+                e.stopPropagation();
+                const wrapper = openAddLangBtn.closest('.codeblock-add-wrapper');
+                const dropdown = wrapper?.querySelector('.codeblock-add-dropdown');
+                if (dropdown) {
+                    const willOpen = !dropdown.classList.contains('open');
+                    document.querySelectorAll('.codeblock-add-dropdown.open').forEach(d => {
+                        d.classList.remove('open');
+                    });
+                    if (willOpen) {
+                        dropdown.classList.add('open');
+                    }
+                }
+                return;
+            }
+
+            // (d) Select Language from Add Language Menu (Synthesizes for All Approaches)
+            const selectAddLangBtn = e.target.closest('[data-action="select-add-lang"]');
+            if (selectAddLangBtn) {
+                e.stopPropagation();
+                const dropdown = selectAddLangBtn.closest('.codeblock-add-dropdown');
+                if (dropdown) dropdown.classList.remove('open');
+                const lang = selectAddLangBtn.dataset.lang;
+                const pIdx = parseInt(selectAddLangBtn.dataset.problemIdx, 10);
+
+                const currentData = this._lectureDataCache[this._selectedLectureId];
+                const problem = currentData?.lecture?.problems_discussed?.[pIdx];
+                const approaches = problem?.approaches || [];
+                const allHaveLang = approaches.length > 0 && approaches.every(a => a.codes && a.codes[lang]);
+
+                if (allHaveLang) {
+                    // Switch tab on all approaches to this language immediately
+                    document.querySelectorAll(`.approach-code-section[data-problem-idx="${pIdx}"]`).forEach(sec => {
+                        const tabBtn = sec.querySelector(`[data-action="switch-code-tab"][data-lang="${lang}"]`);
+                        if (tabBtn) tabBtn.click();
+                    });
+                    return;
+                }
+
+                await this._handleGenerateCodeAll(pIdx, lang, selectAddLangBtn);
+                return;
+            }
+
+            // (e) Generate Code Button on Frosted Placeholder (Synthesizes for All Approaches)
+            const generateCodeBtn = e.target.closest('[data-action="generate-code"]');
+            if (generateCodeBtn) {
+                const pIdx = parseInt(generateCodeBtn.dataset.problemIdx, 10);
+                const section = generateCodeBtn.closest('.approach-code-section');
+                const select = section?.querySelector('[data-role="lang-select"]');
+                const lang = select ? select.value : 'java';
+                await this._handleGenerateCodeAll(pIdx, lang, generateCodeBtn);
+                return;
+            }
+
+            // (f) Generate Code (All Approaches) from Section Header
+            const generateAllBtn = e.target.closest('[data-action="generate-all-approaches"]');
+            if (generateAllBtn) {
+                const pIdx = parseInt(generateAllBtn.dataset.problemIdx, 10);
+                await this._handleGenerateCodeAll(pIdx, 'java', generateAllBtn);
+                return;
+            }
+
+            // Close any open add-lang dropdowns if clicked elsewhere
+            if (!e.target.closest('.codeblock-add-wrapper')) {
+                document.querySelectorAll('.codeblock-add-dropdown.open').forEach(d => d.classList.remove('open'));
+            }
+
             // 3. Back to All Lectures Button (Mode 2 -> Mode 1)
             const backBtn = e.target.closest('[data-action="back-to-lectures"]');
             if (backBtn) {
@@ -450,7 +571,7 @@ const ProblemsPage = {
                                 <div class="question-nav-title">${Utils.escapeHtml(desc)}</div>
                                 ${ts.length === 2 ? `
                                 <div class="question-nav-meta">
-                                    ${Icons.svg('clock', {class: 'icon-xs'})} ${Utils.escapeHtml(ts[0])} — ${Utils.escapeHtml(ts[1])}
+                                    ${Icons.svg('clock', {class: 'icon-xs'})} ${Utils.formatTimestampRange(ts)}
                                 </div>` : ''}
                             </div>
                         </div>
@@ -802,6 +923,174 @@ const ProblemsPage = {
                 console.error('Failed to log attempt to backend', err);
             }
         }
+    },
+
+    async _handleGenerateCodeAll(problemIdx, lang, triggerBtn) {
+        const lectureId = this._selectedLectureId;
+        const currentData = this._lectureDataCache[lectureId];
+        const lecture = currentData?.lecture;
+        const problems = lecture?.problems_discussed || [];
+        const problem = problems[problemIdx];
+        const approaches = problem?.approaches || [];
+
+        if (!problem || approaches.length === 0) {
+            App.showToast('Problem or approaches context missing', 'error');
+            return;
+        }
+
+        const langNameMap = {
+            java: 'Java',
+            python: 'Python 3',
+            cpp: 'C++',
+            typescript: 'TypeScript',
+            javascript: 'JavaScript',
+            go: 'Go'
+        };
+        const displayLangName = langNameMap[lang] || lang.toUpperCase();
+
+        // 1. Gather all approach DOM sections for this problem
+        const sectionEls = [];
+        const stateRollbacks = [];
+
+        approaches.forEach((appr, aIdx) => {
+            const sec = document.querySelector(`.approach-code-section[data-problem-idx="${problemIdx}"][data-approach-idx="${aIdx}"]`);
+            if (sec) sectionEls.push({ sec, aIdx, appr });
+        });
+
+        // 2. Set loading states across all approach sections
+        sectionEls.forEach(({ sec, aIdx }) => {
+            const frostedBtn = sec.querySelector('.frosted-action-btn');
+            const shell = sec.querySelector('.codeblock-shell');
+            const tabsLeft = shell?.querySelector('.codeblock-tabs-left');
+            const addBtn = shell?.querySelector('.codeblock-add-btn');
+
+            if (frostedBtn) {
+                const origHtml = frostedBtn.innerHTML;
+                frostedBtn.disabled = true;
+                frostedBtn.innerHTML = `
+                    <span class="inline-spinner" style="display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.25); border-top-color: #fff; border-radius: 50%; animation: spin 0.8s linear infinite; margin-right: 6px;"></span>
+                    <span class="loading-label">Synthesizing ${Utils.escapeHtml(displayLangName)}... (0s)</span>
+                `;
+                stateRollbacks.push(() => {
+                    frostedBtn.disabled = false;
+                    frostedBtn.innerHTML = origHtml;
+                });
+            } else if (tabsLeft) {
+                const existingTab = tabsLeft.querySelector(`[data-action="switch-code-tab"][data-lang="${lang}"]`);
+                if (!existingTab) {
+                    const prevActive = tabsLeft.querySelector('.codeblock-tab.active');
+                    tabsLeft.querySelectorAll('.codeblock-tab').forEach(t => t.classList.remove('active'));
+
+                    const tempTab = document.createElement('button');
+                    tempTab.type = 'button';
+                    tempTab.className = 'codeblock-tab active codeblock-loading-tab';
+                    tempTab.disabled = true;
+                    tempTab.innerHTML = `
+                        <span class="inline-spinner" style="display: inline-block; width: 11px; height: 11px; border: 2px solid rgba(255,255,255,0.25); border-top-color: #38bdf8; border-radius: 50%; animation: spin 0.8s linear infinite; margin-right: 6px;"></span>
+                        <span class="loading-label">Synthesizing ${Utils.escapeHtml(displayLangName)}... (0s)</span>
+                    `;
+                    const addWrapper = tabsLeft.querySelector('.codeblock-add-wrapper');
+                    if (addWrapper) {
+                        tabsLeft.insertBefore(tempTab, addWrapper);
+                    } else {
+                        tabsLeft.appendChild(tempTab);
+                    }
+
+                    if (addBtn) addBtn.disabled = true;
+
+                    stateRollbacks.push(() => {
+                        tempTab.remove();
+                        if (prevActive) prevActive.classList.add('active');
+                        if (addBtn) addBtn.disabled = false;
+                    });
+                }
+            }
+        });
+
+        // Also check if trigger was the header button
+        const headerBtn = document.querySelector(`.generate-all-approaches-btn[data-problem-idx="${problemIdx}"]`);
+        let origHeaderHtml = '';
+        if (headerBtn) {
+            origHeaderHtml = headerBtn.innerHTML;
+            headerBtn.disabled = true;
+            headerBtn.innerHTML = `
+                <span class="inline-spinner" style="display: inline-block; width: 12px; height: 12px; border: 2px solid rgba(255,255,255,0.25); border-top-color: #38bdf8; border-radius: 50%; animation: spin 0.8s linear infinite; margin-right: 6px;"></span>
+                <span class="loading-label">Synthesizing ${Utils.escapeHtml(displayLangName)}... (0s)</span>
+            `;
+            stateRollbacks.push(() => {
+                headerBtn.disabled = false;
+                headerBtn.innerHTML = origHeaderHtml;
+            });
+        }
+
+        // Start elapsed timer
+        let elapsed = 0;
+        const timer = setInterval(() => {
+            elapsed++;
+            document.querySelectorAll(`.approach-code-section[data-problem-idx="${problemIdx}"] .loading-label, .generate-all-approaches-btn[data-problem-idx="${problemIdx}"] .loading-label`).forEach(lbl => {
+                lbl.textContent = `Synthesizing ${Utils.escapeHtml(displayLangName)}... (${elapsed}s)`;
+            });
+        }, 1000);
+
+        App.showToast(`Synthesizing ${displayLangName} code for all ${approaches.length} approaches with DeepSeek V4.1 Flash...`, 'info');
+
+        try {
+            const payload = {
+                lecture_id: lectureId,
+                problem_index: problemIdx,
+                language: lang
+            };
+
+            const res = await API.code.generateAll(payload);
+            clearInterval(timer);
+
+            if (res && Array.isArray(res.approaches)) {
+                res.approaches.forEach(item => {
+                    const aIdx = item.approach_index;
+                    const codeStr = item.code;
+                    const appr = approaches[aIdx];
+                    if (appr && codeStr) {
+                        appr.codes = appr.codes || {};
+                        appr.codes[res.language] = codeStr;
+                        if (!appr.code || res.language === 'java') {
+                            appr.code = codeStr;
+                        }
+
+                        // Re-render DOM for this approach
+                        const sec = document.querySelector(`.approach-code-section[data-problem-idx="${problemIdx}"][data-approach-idx="${aIdx}"]`);
+                        if (sec) {
+                            sec.outerHTML = Components.approachCodeBlock(
+                                appr,
+                                aIdx,
+                                problem,
+                                problemIdx,
+                                lectureId,
+                                res.language
+                            );
+                        }
+                    }
+                });
+
+                if (headerBtn) {
+                    headerBtn.disabled = false;
+                    headerBtn.innerHTML = origHeaderHtml;
+                }
+
+                App.showToast(`Synthesized ${res.language_name || displayLangName} solutions for all ${approaches.length} approaches! 🎉`, 'success');
+            }
+        } catch (err) {
+            clearInterval(timer);
+            console.error('Failed to generate code for all approaches:', err);
+            App.showToast('Code synthesis failed: ' + (err.message || 'LLM error'), 'error');
+            stateRollbacks.forEach(rb => {
+                try { rb(); } catch (e) {}
+            });
+        }
+    },
+
+    // Backward-compatible alias
+    async _handleGenerateCode(approachIdx, problemIdx, lang, triggerBtn) {
+        return this._handleGenerateCodeAll(problemIdx, lang, triggerBtn);
     },
 
     _updateHeader() {

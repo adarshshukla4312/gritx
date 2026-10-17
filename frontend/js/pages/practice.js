@@ -1224,7 +1224,7 @@ const PracticePage = {
                                     </a>
                                 </div>
                                 ${prob.timestamp_start && prob.timestamp_end ? `
-                                    <div class="caption flex-row gap-sm" style="margin-top: 8px;">${Icons.svg('clock', {class: 'icon-sm'})} Discussed: ${Utils.escapeHtml(prob.timestamp_start)} — ${Utils.escapeHtml(prob.timestamp_end)}</div>
+                                    <div class="caption flex-row gap-sm" style="margin-top: 8px;">${Icons.svg('clock', {class: 'icon-sm'})} Discussed: ${Utils.formatTimestamp(prob.timestamp_start)} — ${Utils.formatTimestamp(prob.timestamp_end)}</div>
                                 ` : ''}
 
                                 <!-- Problem Specific Checklist Drawer -->

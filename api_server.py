@@ -14,12 +14,16 @@ import webbrowser
 import threading
 import time
 import socket
+import concurrent.futures
 
 # Imports from existing modules
 import config
+from openai import OpenAI
 from config import (
-    DB_PATH, PROBLEMS_JSON, LOG_FILE_PATH, get_hardware_status, VIDEO_EXTENSIONS, update_lecture_dir
+    DB_PATH, PROBLEMS_JSON, LOG_FILE_PATH, get_hardware_status, VIDEO_EXTENSIONS, update_lecture_dir,
+    LLM_STANDARD_MODEL, OPENROUTER_BASE_URL, OPENROUTER_API_KEY, OPENROUTER_CODE_MODEL
 )
+from pipeline.extract_concepts import get_llm_client
 from db.schema import (
     init_db, load_problems_from_json, get_lecture, get_all_lectures,
     upsert_lecture, get_all_problems, get_solved_problem_ids,
@@ -333,6 +337,52 @@ def api_process_all():
     
     return {"queued": len(unprocessed), "started": first["id"]}
 
+# --- Timestamp Grounding & Video Navigation ---
+
+@app.post("/api/lectures/{lecture_id}/align-timestamps")
+def api_align_timestamps(lecture_id: str):
+    from pipeline.timestamp_aligner import align_lecture_in_db
+    res = align_lecture_in_db(DB_PATH, lecture_id)
+    if not res:
+        raise HTTPException(status_code=400, detail="Could not align timestamps for lecture. Check that transcript JSON exists.")
+    return {"status": "success", "lecture": res}
+
+@app.post("/api/lectures/align-all-timestamps")
+def api_align_all_timestamps():
+    from pipeline.timestamp_aligner import align_all_lectures_in_db
+    aligned = align_all_lectures_in_db(DB_PATH)
+    return {"status": "success", "aligned_count": len(aligned), "aligned_lectures": aligned}
+
+class OpenVideoRequest(BaseModel):
+    timestamp: str = ""
+
+@app.post("/api/lectures/{lecture_id}/open-video")
+def api_open_video(lecture_id: str, req: OpenVideoRequest = OpenVideoRequest()):
+    lecture = get_lecture(DB_PATH, lecture_id)
+    if not lecture or not lecture.get("video_path"):
+        raise HTTPException(status_code=404, detail="Lecture or video file not found")
+    vpath = Path(lecture["video_path"])
+    if not vpath.exists():
+        raise HTTPException(status_code=404, detail=f"Video file does not exist at {vpath}")
+    
+    import subprocess, os
+    from pipeline.timestamp_aligner import parse_ts_to_seconds
+    sec = parse_ts_to_seconds(req.timestamp) or 0
+    try:
+        vlc_paths = [
+            Path(r"C:\Program Files\VideoLAN\VLC\vlc.exe"),
+            Path(r"C:\Program Files (x86)\VideoLAN\VLC\vlc.exe")
+        ]
+        vlc_bin = next((p for p in vlc_paths if p.exists()), None)
+        if vlc_bin and sec > 0:
+            subprocess.Popen([str(vlc_bin), f"--start-time={int(sec)}", str(vpath)])
+        else:
+            os.startfile(str(vpath))
+        return {"status": "success", "video_path": str(vpath), "timestamp": req.timestamp}
+    except Exception as e:
+        logger.error(f"Failed to open video: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
 
 # --- Problems & Matches ---
 
@@ -404,6 +454,281 @@ def api_generate_flashcards(lecture_id: str):
     upsert_lecture(DB_PATH, lecture)
     
     return {"status": "generated", "flashcards": generated}
+
+class GenerateCodeRequest(BaseModel):
+    lecture_id: Optional[str] = None
+    problem_index: Optional[int] = None
+    approach_index: Optional[int] = None
+    problem_description: str = ""
+    approach_name: str = ""
+    steps: List[str] = []
+    time_complexity: str = ""
+    space_complexity: str = ""
+    language: str = "java"
+
+LANG_CONFIGS = {
+    "java": {"name": "Java", "filename": "Solution.java", "lang": "java"},
+    "python": {"name": "Python 3", "filename": "solution.py", "lang": "python"},
+    "cpp": {"name": "C++", "filename": "solution.cpp", "lang": "cpp"},
+    "typescript": {"name": "TypeScript", "filename": "solution.ts", "lang": "typescript"},
+    "javascript": {"name": "JavaScript", "filename": "solution.js", "lang": "javascript"},
+    "go": {"name": "Go", "filename": "solution.go", "lang": "go"},
+}
+
+def _clean_code_fence(raw_text: str) -> str:
+    raw = raw_text.strip()
+    if raw.startswith("```"):
+        lines = raw.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        raw = "\n".join(lines).strip()
+    return raw
+
+def get_openrouter_code_client() -> OpenAI:
+    """Client for fast code generation using OpenRouter DeepSeek V4.1 Flash."""
+    return OpenAI(
+        base_url=OPENROUTER_BASE_URL,
+        api_key=OPENROUTER_API_KEY,
+        default_headers={
+            "HTTP-Referer": "https://github.com/dsa-tool/gritx",
+            "X-Title": "GritX DSA Engine"
+        }
+    )
+
+def _generate_code_for_approach(
+    client: OpenAI,
+    lang_key: str,
+    lang_name: str,
+    lang_cfg: dict,
+    problem_desc: str,
+    approach_name: str,
+    steps: list,
+    time_complexity: str,
+    space_complexity: str
+) -> str:
+    steps_text = "\n".join(f"- {s}" for s in steps) if steps else "Implement the optimal algorithmic approach."
+    prompt = f"""You are an expert algorithms programmer.
+Write complete, optimal, and production-ready {lang_name} code implementing the following algorithmic approach.
+
+Problem Statement:
+{problem_desc or 'Algorithmic Problem'}
+
+Approach Name:
+{approach_name or 'Optimal Approach'}
+
+Complexity Target:
+- Time: {time_complexity or 'Optimal'}
+- Space: {space_complexity or 'Optimal'}
+
+Algorithm Steps / Pseudocode:
+{steps_text}
+
+Strict Requirements:
+1. Write real, complete, executable {lang_name} code inside a standard solution structure (e.g. `class Solution` or equivalent idiomatic function).
+2. Handle all edge cases cleanly (e.g. empty or null inputs).
+3. Do NOT translate the text into natural languages.
+4. Respond ONLY with the raw {lang_name} code enclosed in ```{lang_cfg['lang']} ... ```. Do NOT write conversational explanations before or after the code block."""
+
+    try:
+        response = client.chat.completions.create(
+            model=OPENROUTER_CODE_MODEL,
+            messages=[
+                {"role": "system", "content": f"You are a master algorithms programmer. Write only complete, runnable {lang_name} code implementing the provided algorithm. Never translate problem text into natural languages."},
+                {"role": "user", "content": prompt}
+            ],
+            temperature=0.2,
+            max_tokens=2048,
+            stream=False
+        )
+        raw_output = response.choices[0].message.content or ""
+        code = _clean_code_fence(raw_output)
+        if code.strip():
+            return code
+    except Exception as e:
+        print(f"Direct generation error: {e}")
+
+    # Fallback retry once if empty
+    try:
+        response = client.chat.completions.create(
+            model=OPENROUTER_CODE_MODEL,
+            messages=[
+                {"role": "user", "content": prompt}
+            ],
+            temperature=0.3,
+            max_tokens=2048,
+            stream=False
+        )
+        return _clean_code_fence(response.choices[0].message.content or "")
+    except Exception as e:
+        print(f"Fallback retry error: {e}")
+        return ""
+
+@app.post("/api/generate-code")
+def api_generate_code(req: GenerateCodeRequest):
+    lang_key = (req.language or "java").lower().strip()
+    lang_cfg = LANG_CONFIGS.get(lang_key, {
+        "name": lang_key.title(),
+        "filename": f"solution.{lang_key}",
+        "lang": lang_key
+    })
+    lang_name = lang_cfg["name"]
+
+    try:
+        client = get_openrouter_code_client()
+        code = _generate_code_for_approach(
+            client=client,
+            lang_key=lang_key,
+            lang_name=lang_name,
+            lang_cfg=lang_cfg,
+            problem_desc=req.problem_description,
+            approach_name=req.approach_name,
+            steps=req.steps,
+            time_complexity=req.time_complexity,
+            space_complexity=req.space_complexity
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"LLM code generation failed: {str(e)}")
+
+    # Persist in DB if lecture_id and indices are provided
+    if req.lecture_id and code and code.strip():
+        try:
+            lecture = get_lecture(DB_PATH, req.lecture_id)
+            if lecture:
+                problems = lecture.get("problems_discussed") or []
+                p_idx = req.problem_index if req.problem_index is not None else 0
+                a_idx = req.approach_index if req.approach_index is not None else 0
+                if 0 <= p_idx < len(problems):
+                    prob = problems[p_idx]
+                    approaches = prob.get("approaches") or []
+                    if 0 <= a_idx < len(approaches):
+                        appr = approaches[a_idx]
+                        if "codes" not in appr or not isinstance(appr["codes"], dict):
+                            appr["codes"] = {}
+                            if appr.get("code"):
+                                appr["codes"]["java"] = appr["code"]
+                        appr["codes"][lang_key] = code
+                        if not appr.get("code") or lang_key == "java":
+                            appr["code"] = code
+
+                        lecture["problems_discussed"] = problems
+                        upsert_lecture(DB_PATH, lecture)
+        except Exception as e:
+            pass
+
+    return {
+        "status": "success",
+        "language": lang_key,
+        "language_name": lang_name,
+        "filename": lang_cfg["filename"],
+        "code": code
+    }
+
+class GenerateAllApproachesRequest(BaseModel):
+    lecture_id: str
+    problem_index: int
+    language: str = "java"
+    force: bool = False
+
+@app.post("/api/generate-code-all")
+def api_generate_code_all(req: GenerateAllApproachesRequest):
+    lecture = get_lecture(DB_PATH, req.lecture_id)
+    if not lecture:
+        raise HTTPException(status_code=404, detail="Lecture not found")
+    problems = lecture.get("problems_discussed") or []
+    if req.problem_index < 0 or req.problem_index >= len(problems):
+        raise HTTPException(status_code=404, detail="Problem index out of range")
+    problem = problems[req.problem_index]
+    approaches = problem.get("approaches") or []
+    if not approaches:
+        raise HTTPException(status_code=400, detail="No approaches found for this problem")
+
+    lang_key = (req.language or "java").lower().strip()
+    lang_cfg = LANG_CONFIGS.get(lang_key, {
+        "name": lang_key.title(),
+        "filename": f"solution.{lang_key}",
+        "lang": lang_key
+    })
+    lang_name = lang_cfg["name"]
+
+    # Identify which approaches need synthesis
+    to_synthesize = []
+    for a_idx, appr in enumerate(approaches):
+        existing_code = appr.get("codes", {}).get(lang_key) or (appr.get("code") if lang_key == "java" else None)
+        if not req.force and existing_code:
+            continue
+        to_synthesize.append((a_idx, appr))
+
+    client = get_openrouter_code_client()
+
+    def _worker(item):
+        a_idx, appr = item
+        code = _generate_code_for_approach(
+            client=client,
+            lang_key=lang_key,
+            lang_name=lang_name,
+            lang_cfg=lang_cfg,
+            problem_desc=problem.get("description", ""),
+            approach_name=appr.get("name", f"Approach #{a_idx+1}"),
+            steps=appr.get("steps", []),
+            time_complexity=appr.get("time_complexity", ""),
+            space_complexity=appr.get("space_complexity", "")
+        )
+        return a_idx, code
+
+    results_map = {}
+    if to_synthesize:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(len(to_synthesize), 6)) as executor:
+            future_to_idx = {executor.submit(_worker, item): item[0] for item in to_synthesize}
+            for future in concurrent.futures.as_completed(future_to_idx):
+                try:
+                    a_idx, code = future.result()
+                    if code and code.strip():
+                        results_map[a_idx] = code
+                except Exception as e:
+                    print(f"Synthesis failed for approach: {e}")
+
+    # Atomically persist in DB
+    try:
+        fresh_lecture = get_lecture(DB_PATH, req.lecture_id) or lecture
+        fresh_problems = fresh_lecture.get("problems_discussed") or []
+        if 0 <= req.problem_index < len(fresh_problems):
+            f_prob = fresh_problems[req.problem_index]
+            f_approaches = f_prob.get("approaches") or []
+            for a_idx, code in results_map.items():
+                if code and code.strip() and 0 <= a_idx < len(f_approaches):
+                    appr = f_approaches[a_idx]
+                    if "codes" not in appr or not isinstance(appr["codes"], dict):
+                        appr["codes"] = {}
+                        if appr.get("code"):
+                            appr["codes"]["java"] = appr["code"]
+                    appr["codes"][lang_key] = code
+                    if not appr.get("code") or lang_key == "java":
+                        appr["code"] = code
+            fresh_lecture["problems_discussed"] = fresh_problems
+            upsert_lecture(DB_PATH, fresh_lecture)
+    except Exception as e:
+        print(f"Error persisting generated codes: {e}")
+
+    # Return full approach codes
+    approaches_out = []
+    for a_idx, appr in enumerate(approaches):
+        c = results_map.get(a_idx) or appr.get("codes", {}).get(lang_key) or (appr.get("code") if lang_key == "java" else "")
+        approaches_out.append({
+            "approach_index": a_idx,
+            "name": appr.get("name", f"Approach #{a_idx+1}"),
+            "code": c,
+            "generated": a_idx in results_map
+        })
+
+    return {
+        "status": "success",
+        "language": lang_key,
+        "language_name": lang_name,
+        "filename": lang_cfg["filename"],
+        "approaches": approaches_out
+    }
 
 class AttemptRequest(BaseModel):
     problem_id: str

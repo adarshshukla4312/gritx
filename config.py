@@ -218,6 +218,11 @@ LLM_THINKING = True
 LLM_REASONING_EFFORT = "high"
 LLM_NON_STREAMING_TIMEOUT = float(os.getenv("LLM_NON_STREAMING_TIMEOUT", "420.0"))  # 7 minutes timeout
 
+# ─── Code Generation LLM Configuration (OpenRouter DeepSeek V4.1 Flash) ──────
+OPENROUTER_BASE_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
+OPENROUTER_CODE_MODEL = os.getenv("OPENROUTER_CODE_MODEL", "deepseek/deepseek-v4.1-flash")
+
 # ─── Whisper & Heterogeneous Dual-Worker Configuration ────────────────────────
 WHISPER_MODEL = os.getenv("WHISPER_MODEL", "small")
 WHISPER_DEVICE = os.getenv("WHISPER_DEVICE", "cpu")

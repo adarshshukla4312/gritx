@@ -38,6 +38,55 @@ const Utils = {
         if (diffDays < 7) return `${diffDays} days ago`;
         return this.formatDate(isoString);
     },
+
+    // Format timestamp string or seconds to clean HH:MM:SS or MM:SS (e.g. '70:00' -> '01:10:00', 393 -> '06:33')
+    formatTimestamp(ts, forceHours = false) {
+        if (!ts && ts !== 0) return '';
+        if (typeof ts === 'number') {
+            const totalSec = Math.max(0, Math.round(ts));
+            const h = Math.floor(totalSec / 3600);
+            const m = Math.floor((totalSec % 3600) / 60);
+            const s = totalSec % 60;
+            if (h > 0 || forceHours) {
+                return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+            }
+            return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+        }
+        const str = String(ts).trim();
+        if (!str) return '';
+        const parts = str.split(':');
+        if (parts.length === 3) {
+            const h = parseInt(parts[0], 10) || 0;
+            const m = parseInt(parts[1], 10) || 0;
+            const s = parseInt(parts[2], 10) || 0;
+            return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+        }
+        if (parts.length === 2) {
+            const rawM = parseInt(parts[0], 10) || 0;
+            const rawS = parseInt(parts[1], 10) || 0;
+            if (rawM >= 60 || forceHours) {
+                const totalSec = rawM * 60 + rawS;
+                const h = Math.floor(totalSec / 3600);
+                const m = Math.floor((totalSec % 3600) / 60);
+                const s = totalSec % 60;
+                return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+            }
+            return `${String(rawM).padStart(2, '0')}:${String(rawS).padStart(2, '0')}`;
+        }
+        return str;
+    },
+
+    // Format range: ['00:04:40', '00:19:07'] -> '00:04:40 — 00:19:07'
+    formatTimestampRange(tsRange) {
+        if (!Array.isArray(tsRange) || tsRange.length === 0) return '';
+        if (tsRange.length === 1) return this.formatTimestamp(tsRange[0]);
+        const start = this.formatTimestamp(tsRange[0]);
+        const end = this.formatTimestamp(tsRange[1]);
+        if (!start && !end) return '';
+        if (!end) return start;
+        if (!start) return end;
+        return `${start} — ${end}`;
+    },
     
     // Debounce function for search inputs
     debounce(fn, delay = 300) {
@@ -222,7 +271,112 @@ const Utils = {
             return `<div class="ij-line"><span class="ij-gutter" aria-hidden="true">${lineNum}</span><span class="ij-code-content">${processed || '&nbsp;'}</span></div>`;
         }).join('');
     },
-    
+
+    // Modern multi-language syntax tokenizer matching shadcn code-block.tsx
+    highlightCode(code, language = 'java') {
+        if (!code) return '';
+
+        const KEYWORDS = new Set([
+            "abstract", "as", "async", "await", "break", "case", "catch", "class", "const",
+            "continue", "def", "default", "delete", "do", "elif", "else", "enum", "export",
+            "extends", "false", "finally", "fn", "for", "from", "func", "function", "go",
+            "if", "implements", "import", "in", "instanceof", "interface", "let", "match",
+            "new", "None", "not", "null", "nullptr", "of", "package", "pass", "private",
+            "protected", "public", "readonly", "return", "satisfies", "select", "self",
+            "static", "struct", "super", "switch", "this", "throw", "throws", "true",
+            "try", "type", "typeof", "undefined", "var", "void", "while", "yield",
+            "int", "long", "float", "double", "char", "boolean", "bool", "string", "auto",
+            "size_t", "nil", "range", "make", "len", "append"
+        ]);
+
+        const WHITESPACE_RE = /^\s+/;
+        const BLOCK_COMMENT_RE = /^\/\*[\s\S]*?(?:\*\/|$)/;
+        const LINE_COMMENT_RE = (language || '').toLowerCase() === 'python' ? /^#[^\r\n]*/ : /^(?:\/\/|#)[^\r\n]*/;
+        const TEMPLATE_STRING_RE = /^`(?:\\.|[\s\S])*?`/;
+        const DOUBLE_QUOTED_STRING_RE = /^"(?:\\.|[^"\\])*"/;
+        const SINGLE_QUOTED_STRING_RE = /^'(?:\\.|[^'\\])*'/;
+        const TAG_RE = /^<\/?[A-Za-z][\w.-]*|^\/?>/;
+        const ATTRIBUTE_RE = /^[A-Za-z_$][\w$-]*(?==)/;
+        const PROPERTY_RE = /^[A-Za-z_$][\w$-]*(?=\s*:)/;
+        const IDENTIFIER_RE = /^[A-Za-z_$][\w$]*/;
+        const TYPE_IDENTIFIER_RE = /^[A-Z]/;
+        const NUMBER_RE = /^-?\d+(?:\.\d+)?/;
+        const OPERATOR_RE = /^(?:=>|===|!==|==|!=|<=|>=|\+\+|--|\|\||&&|\?\?|\.\.\.|[=<>+\-*/%!?&|])/;
+        const PUNCTUATION_RE = /^[{}()[\],.;:]/;
+
+        const STATIC_MATCHERS = [
+            { kind: 'plain', regex: WHITESPACE_RE },
+            { kind: 'comment', regex: BLOCK_COMMENT_RE },
+            { kind: 'comment', regex: LINE_COMMENT_RE },
+            { kind: 'string', regex: TEMPLATE_STRING_RE },
+            { kind: 'string', regex: DOUBLE_QUOTED_STRING_RE },
+            { kind: 'string', regex: SINGLE_QUOTED_STRING_RE },
+            { kind: 'tag', regex: TAG_RE },
+            { kind: 'property', regex: ATTRIBUTE_RE },
+            { kind: 'property', regex: PROPERTY_RE },
+            { kind: 'number', regex: NUMBER_RE },
+            { kind: 'operator', regex: OPERATOR_RE },
+            { kind: 'punctuation', regex: PUNCTUATION_RE },
+        ];
+
+        const trimmed = String(code).replace(/^\n+|\s+$/g, '');
+        const lines = trimmed.split('\n');
+
+        return lines.map((line, idx) => {
+            let cursor = 0;
+            let lineTokensHtml = '';
+
+            while (cursor < line.length) {
+                const source = line.slice(cursor);
+                let matched = false;
+
+                for (const m of STATIC_MATCHERS) {
+                    const match = m.regex.exec(source);
+                    if (match && match.index === 0) {
+                        const val = match[0];
+                        if (m.kind === 'plain') {
+                            lineTokensHtml += this.escapeHtml(val);
+                        } else {
+                            lineTokensHtml += `<span class="cb-token cb-token-${m.kind}">${this.escapeHtml(val)}</span>`;
+                        }
+                        cursor += val.length;
+                        matched = true;
+                        break;
+                    }
+                }
+
+                if (matched) continue;
+
+                const identMatch = IDENTIFIER_RE.exec(source);
+                if (identMatch && identMatch.index === 0) {
+                    const identifier = identMatch[0];
+                    let kind = 'plain';
+
+                    if (KEYWORDS.has(identifier)) {
+                        kind = 'keyword';
+                    } else if (TYPE_IDENTIFIER_RE.test(identifier)) {
+                        kind = 'type';
+                    } else if (source.startsWith(`${identifier}(`)) {
+                        kind = 'call';
+                    }
+
+                    if (kind === 'plain') {
+                        lineTokensHtml += this.escapeHtml(identifier);
+                    } else {
+                        lineTokensHtml += `<span class="cb-token cb-token-${kind}">${this.escapeHtml(identifier)}</span>`;
+                    }
+                    cursor += identifier.length;
+                } else {
+                    lineTokensHtml += this.escapeHtml(source[0] || '');
+                    cursor += 1;
+                }
+            }
+
+            const lineNum = idx + 1;
+            return `<div class="codeblock-line"><span class="codeblock-gutter" aria-hidden="true">${lineNum}</span><span class="codeblock-content">${lineTokensHtml || '&nbsp;'}</span></div>`;
+        }).join('');
+    },
+
     // Generate Google search URL for a problem
     googleSearchUrl(title, platform = 'LeetCode') {
         if (!title) return '#';

@@ -70,6 +70,12 @@ const API = {
         solved: () => API.get('/problems/solved'),
     },
     
+    // Code Generation
+    code: {
+        generate: (data) => API.post('/generate-code', data),
+        generateAll: (data) => API.post('/generate-code-all', data),
+    },
+    
     // Attempts
     attempts: {
         log: (data) => API.post('/attempts', data),
