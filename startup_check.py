@@ -187,9 +187,27 @@ def ensure_hardware_acceleration():
     except Exception as e:
         print(f"    Hardware check note: {e}")
 
+def check_api_keys():
+    from dotenv import dotenv_values
+    env = {**dotenv_values(BASE_DIR / ".env"), **os.environ}
+    required = {
+        "NVIDIA_STANDARD_API_KEY": "concept extraction (step 2)",
+        "NVIDIA_REASONING_API_KEY": "problem matching, concept ladders and MCQs (step 3)",
+        "OPENROUTER_API_KEY": "code generation",
+    }
+    missing = [f"{k} ({purpose})" for k, purpose in required.items() if not env.get(k)]
+    if not missing:
+        print("[OK] LLM API keys configured.")
+        return
+    print("\n[!] Missing LLM API keys in .env:")
+    for m in missing:
+        print(f"    - {m}")
+    print("    Transcription works without them; the LLM steps will fail until they are set.")
+
 def main():
     print_header()
     ensure_env_file()
+    check_api_keys()
     prompt_lecture_directory()
     ensure_ffmpeg()
     ensure_whisper_model()

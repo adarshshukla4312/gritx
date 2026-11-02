@@ -40,9 +40,14 @@ from curriculum import build_llm_course_context
 
 app = FastAPI(title="GritX API")
 
+# The SPA is served from this same server; only allow its own localhost origins so
+# other websites open in the browser cannot drive the local API.
+SERVER_HOST = os.getenv("GRITX_HOST", "127.0.0.1")
+SERVER_PORT = int(os.getenv("GRITX_PORT", "8000"))
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[f"http://localhost:{SERVER_PORT}", f"http://127.0.0.1:{SERVER_PORT}"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -983,11 +988,11 @@ def open_browser_when_ready(host: str = "127.0.0.1", port: int = 8000, timeout: 
     threading.Thread(target=_worker, daemon=True).start()
 
 if __name__ == "__main__":
-    open_browser_when_ready(port=8000)
+    open_browser_when_ready(port=SERVER_PORT)
     uvicorn.run(
         "api_server:app",
-        host="0.0.0.0",
-        port=8000,
+        host=SERVER_HOST,
+        port=SERVER_PORT,
         reload=True,
         reload_excludes=["data/*", "*.log", "*.db", "*.wav", "*.json", ".venv/*"]
     )
