@@ -2,6 +2,7 @@ import os
 import sys
 import re
 import json
+import logging
 import uvicorn
 from fastapi import FastAPI, HTTPException, BackgroundTasks, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -37,6 +38,8 @@ from pipeline.recommend import (
 )
 from pipeline.pipeline_version import compute_pipeline_hash
 from curriculum import build_llm_course_context
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title="GritX API")
 
