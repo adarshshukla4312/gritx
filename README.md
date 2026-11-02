@@ -1,97 +1,153 @@
-# 🚀 GritX — Algorithmic Intelligence Engine
+# GritX
 
-A full-featured, AI-powered DSA lecture study companion and revision engine. Transform your offline video lectures into searchable transcripts, structured concept ladders, algorithmic flashcards, MCQs, and personalized LeetCode problem recommendations.
+GritX turns a folder of recorded DSA lectures into a study system. For each video it
+transcribes the audio locally, uses LLMs to extract the problems and techniques the
+instructor covered, matches each one to a catalog of 624 LeetCode/GFG problems, and
+builds a practice ladder, MCQs and a spaced-repetition review queue.
 
----
+Transcription and retrieval run on the local machine. Only the extraction and reasoning
+steps call hosted LLM APIs.
 
-## ⚡ 1-Click Quickstart (Run on Any Computer)
+![CI](https://github.com/adarshshukla4312/gritx/actions/workflows/ci.yml/badge.svg)
 
-This app is pre-configured to work **right out of the box** without any complex manual installation.
+## How it works
 
-### Step 1: Clone Repository
-```bash
-git clone https://github.com/adarshshukla4312/dsa-mastery-engine.git
-cd dsa-mastery-engine
+```mermaid
+flowchart LR
+    V[Lecture video] --> A[FFmpeg audio extract]
+    A --> C[Rust silence-aware chunker]
+    C --> T{{Heterogeneous Whisper<br/>CPU CTranslate2 INT8 + iGPU OpenVINO INT8}}
+    T --> S[Timestamped transcript]
+    S --> E[LLM concept extraction]
+    E --> G[Timestamp grounding<br/>monotonic DP over segments]
+    G --> R[Hybrid retrieval<br/>bge-small + tag overlap + title match]
+    R --> M[LLM matching, concept ladder, MCQs]
+    M --> DB[(SQLite)]
+    DB --> UI[FastAPI + SPA: library, practice, SM-2 reviews]
 ```
 
-### Step 2: Run Launcher
-- **On Windows**: Double-click **`start.bat`** (or run `.\start.bat` in PowerShell).
-- **On Linux / macOS**: Run `./start.sh` in Terminal.
+| Stage | Implementation | Code |
+|---|---|---|
+| Chunking | Rust binary places each cut in the lowest-energy block within a search window around the target length, at the sample nearest zero, so chunks don't start mid-word. Falls back to FFmpeg segmenting if not built. | [`rust/gritx-audio`](rust/gritx-audio/src/main.rs) |
+| Transcription | faster-whisper `small` (INT8) on CPU and an OpenVINO INT8 Whisper on the Intel iGPU pull chunks from one shared queue; results are reassembled in order. On battery it drops to CPU-only. | [`pipeline/heterogeneous.py`](pipeline/heterogeneous.py), [`pipeline/power.py`](pipeline/power.py) |
+| Extraction | Timestamped transcript → structured JSON (topics, techniques, problems, approaches, key moments) with XML-sectioned prompts. | [`pipeline/extract_concepts.py`](pipeline/extract_concepts.py), [`prompts/`](prompts/) |
+| LLM resilience | Detects truncated streams, asks the model to continue from the last ~1.5k characters instead of resending the transcript, repairs malformed JSON, and salvages complete array items as a last resort. | [`pipeline/resilient_llm.py`](pipeline/resilient_llm.py) |
+| Timestamp grounding | LLM timestamps drift on long lectures. Each extracted problem is aligned to transcript segments with a monotonic DP so problems stay in order, then boundaries snap to verbal cues ("the question is", "next problem"). | [`pipeline/timestamp_aligner.py`](pipeline/timestamp_aligner.py) |
+| Retrieval | Dense cosine similarity over BAAI/bge-small-en-v1.5 embeddings (384-d, cached in RAM), re-ranked as 0.85·dense + 0.10·tag overlap (Szymkiewicz–Simpson) + 0.05·exact title mention. Lexical fallback if embeddings are unavailable. The top 25 candidates go to the reasoning model. | [`pipeline/match_db.py`](pipeline/match_db.py), [`pipeline/embedding.py`](pipeline/embedding.py) |
+| Revision | SM-2 scheduler keyed by pattern; quality is derived from solved / difficulty felt / hint used. | [`revision/sm2_scheduler.py`](revision/sm2_scheduler.py) |
 
-### What Happens Automatically at Startup:
-1. **Python Detection**: Automatically detects Python 3.10+ (or Windows Python launcher `py`).
-2. **Virtual Environment**: Automatically builds a local `.venv` isolation environment.
-3. **Dependencies**: Automatically verifies and installs all required packages (`fastapi`, `uvicorn`, `faster-whisper`, etc.).
-4. **Lecture Folder Selection**: An interactive prompt allows you to choose where your DSA videos are stored (you can also change this anytime directly in the web app).
-5. **Speech AI Model**: Automatically checks and pre-downloads the Whisper speech-to-text model (`small`, ~480MB) so audio transcription works reliably offline.
-6. **FFmpeg**: Checks for audio extraction capabilities and offers automatic WinGet installation if missing.
-7. **Instant Browser Launch**: Starts the engine at `http://localhost:8000` and automatically opens your browser.
+### Models
 
----
+| Purpose | Default | Provider |
+|---|---|---|
+| Speech-to-text | Whisper small INT8 (CTranslate2) and `OpenVINO/whisper-small-int8-ov` | local |
+| Embeddings | BAAI/bge-small-en-v1.5 via FastEmbed (ONNX) | local |
+| Concept extraction | `deepseek-ai/deepseek-v4.1-flash` | NVIDIA NIM |
+| Matching, ladders, MCQs | `nvidia/nemotron-3-ultra-550b-a55b` | NVIDIA NIM |
+| Code generation | `deepseek/deepseek-v4.1-flash` | OpenRouter |
 
-## 📁 Setting or Changing Lecture Directory
+## Measurements
 
-You can point the app to your DSA lecture videos folder:
-1. **During First Startup**: You will be prompted to choose the folder or paste its path.
-2. **Inside the Web App**: Go to the **Lecture Library** tab in your browser and click **Change Folder** to choose or paste any folder path on your computer.
-3. **Via `.env` file**: Open `dsa-tool/.env` and set:
-   ```env
-   LECTURE_DIR=D:\Courses\Java DSA
-   ```
+These were measured on one laptop (Intel Core 5 210H, Intel iGPU, Windows 11). Treat them as
+indicative only.
 
-Supported video formats: `.mp4`, `.mkv`, `.avi`, `.mov`, `.webm`.
+| What | Result |
+|---|---|
+| CPU worker threads while the iGPU worker runs (same audio) | 4 threads (one per P-core): **24.9 s** · 6: 27.6 s · 10: 30.3 s |
+| Retrieval sanity check ([`evals/retrieval_eval.py`](evals/retrieval_eval.py)) | 7/7 hand-written lecture-style queries return the expected problem in the top 5 of the 624-problem catalog |
 
----
+Using more threads made it slower: the E-cores hold up OpenMP barrier sync while the iGPU
+worker is busy, so the CPU worker is pinned to the P-core count by default.
 
-## 🧠 Core Features
+The retrieval check is a smoke test, not a benchmark. A labeled evaluation set is on the
+roadmap below.
 
-- **Automated Video-to-Text Pipeline**:
-  - High-accuracy audio transcription via `faster-whisper` (GPU CUDA accelerated with seamless CPU fallback).
-  - Audio chunking for low-RAM usage on standard laptops.
-- **AI Concept Extraction**:
-  - Automatically identifies topics, algorithmic techniques, code snippets, and key lecture timestamps.
-- **Problem Bank & Smart Matching**:
-  - Integrated 600+ LeetCode problem database with difficulty ratings, pattern tags, and prerequisites.
-  - Automatically maps lecture discussions to curated coding challenges.
-- **Active Recall & Spaced Repetition**:
-  - Synthesizes flashcards and MCQs directly from each lecture.
-  - Built-in SuperMemo SM-2 spaced repetition scheduler to optimize long-term retention.
-- **Modern Responsive Web UI**:
-  - Fast single-page application built with FastAPI and vanilla JavaScript with dark glassmorphic styling.
+## Getting started
 
----
-
-## 🛠️ Manual Run / Developer Mode
-
-If you prefer to run the backend manually:
+Requirements: Python 3.10+, FFmpeg on `PATH`, and API keys for
+[NVIDIA NIM](https://build.nvidia.com) and [OpenRouter](https://openrouter.ai).
+Rust is optional and only needed for the faster chunker.
 
 ```bash
-cd dsa-tool
+git clone https://github.com/adarshshukla4312/gritx.git
+cd gritx
+cp .env.example .env        # then fill in your API keys
+```
+
+**Windows:** run `start.bat`. **Linux/macOS:** run `./start.sh`.
+
+The launcher creates `.venv`, installs dependencies, runs a preflight check (FFmpeg,
+Whisper weights, API keys, database) and opens http://localhost:8000.
+
+To run it manually:
+
+```bash
 python -m venv .venv
-.\.venv\Scripts\activate
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 python startup_check.py
 python api_server.py
 ```
 
-Then visit [http://localhost:8000](http://localhost:8000) in your browser.
+To build the optional Rust chunker:
 
----
-
-## ⚙️ Configuration (`.env`)
-
-Copy `.env.example` to `.env` and add your API keys:
-
-```env
-# NVIDIA NIM API Keys (optional overrides)
-NVIDIA_STANDARD_API_KEY=nvapi-...
-NVIDIA_REASONING_API_KEY=nvapi-...
-
-# Videos path
-LECTURE_DIR=C:\Your\Path\To\Lectures
+```bash
+cargo build --release --manifest-path rust/gritx-audio/Cargo.toml
 ```
 
----
+To process lectures from the command line instead of the UI, use
+[`run_pipeline.py`](run_pipeline.py).
 
-## 📄 License
-Private project.
+### Configuration
+
+Every option lives in [`.env.example`](.env.example). The main ones:
+
+| Variable | Purpose |
+|---|---|
+| `NVIDIA_STANDARD_API_KEY`, `NVIDIA_REASONING_API_KEY` | LLM extraction and reasoning |
+| `OPENROUTER_API_KEY` | On-demand code generation |
+| `LECTURE_DIR` | Folder with your videos (can also be changed in the Library tab) |
+| `WHISPER_HETEROGENEOUS_MODE` | `auto`, `heterogeneous`, or `cpu_only` |
+| `GRITX_HOST`, `GRITX_PORT` | Bind address (defaults to `127.0.0.1:8000`) |
+
+## Development
+
+```bash
+pip install -r requirements-dev.txt
+ruff check .
+pytest                    # unit tests; Rust tests run if the binary is built
+pytest -m integration     # needs local transcripts and a populated data/dsa_tool.db
+```
+
+CI runs rustfmt, clippy, ruff and pytest on every push and pull request.
+
+```
+api_server.py        FastAPI app and REST endpoints; serves frontend/
+config.py            Paths, model and hardware configuration from .env
+pipeline/            Transcription, extraction, grounding, retrieval, job runner
+revision/            SM-2 spaced-repetition scheduler
+db/                  SQLite schema and data access
+prompts/             LLM prompt templates
+frontend/            Vanilla JS single-page app
+rust/gritx-audio/    Silence-aware WAV chunker
+data/problems.json   Curated problem catalog (624 problems)
+evals/               Retrieval quality check
+scripts/             Catalog importers, benchmarks, icon generation
+docs/                Original project plan and UI design system
+tests/               pytest suite
+```
+
+## Roadmap and known limitations
+
+- **Evaluation:** build a labeled set of lecture segments mapped to problems, report
+  recall@k and MRR for lexical vs dense vs hybrid retrieval, and measure timestamp error
+  before and after alignment.
+- LLM matches are tied to extracted problems by list position. They should be tied by an
+  explicit ID.
+- Problems the model suggests that aren't in the catalog are inserted straight into it.
+  They should go to a review queue.
+- Hardware detection and the iGPU path target Windows with Intel graphics. Other platforms
+  run CPU-only.
+
+The [original project plan](docs/PROJECT_PLAN.md) shows where this started: a CLI and
+Streamlit MVP, with embedding search deferred to v2.

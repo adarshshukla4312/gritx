@@ -10,6 +10,7 @@ __pycache__/
 *$py.class
 *.so
 .pytest_cache/
+.ruff_cache/
 
 # Local Environment Secrets & Machine-Specific Config
 .env
@@ -27,7 +28,9 @@ data/dsa_tool.db
 benchmark_results.json
 *backup*.json
 data/recovery/
+data/test_audio/
 **/data/recovery/
+data/test_audio/
 data/dsa_tool.log
 **/data/dsa_tool.log
 *.log
