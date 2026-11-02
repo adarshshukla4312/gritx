@@ -161,9 +161,11 @@ def extract_audio(video_path: str, output_dir: Path | str) -> Path:
 
 def get_rust_audio_bin() -> Optional[Path]:
     """Finds the gritx-audio Rust optimization executable if compiled."""
+    exe = "gritx-audio.exe" if os.name == "nt" else "gritx-audio"
+    root = Path(__file__).resolve().parent.parent
     candidates = [
-        Path(__file__).resolve().parent.parent / "bin" / "gritx-audio.exe",
-        Path(__file__).resolve().parent.parent / "rust" / "gritx-audio" / "target" / "release" / "gritx-audio.exe",
+        root / "bin" / exe,
+        root / "rust" / "gritx-audio" / "target" / "release" / exe,
     ]
     for c in candidates:
         if c.exists():

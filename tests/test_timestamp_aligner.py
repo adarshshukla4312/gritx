@@ -6,6 +6,8 @@ import sqlite3
 import sys
 from pathlib import Path
 
+import pytest
+
 # Add project root to sys.path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -62,6 +64,7 @@ def test_build_timestamped_transcript():
     assert "problem one." in formatted
 
 
+@pytest.mark.integration
 def test_real_lecture_monotonic_alignment():
     transcript_path = TRANSCRIPTS_DIR / "47-advanced-dsa-arrays-3.json"
     if not transcript_path.exists():
@@ -104,6 +107,7 @@ def test_real_lecture_monotonic_alignment():
     assert p5_start >= 3600.0, f"Problem 5 should start after 1 hour (was {p5_start}s)"
 
 
+@pytest.mark.integration
 def test_db_alignment_execution():
     aligned_ids = align_all_lectures_in_db(DB_PATH)
     assert len(aligned_ids) > 0

@@ -6,6 +6,7 @@ Validates:
 3. Prevention of mid-speech clipping
 4. Performance / sub-millisecond execution
 """
+import os
 import subprocess
 import struct
 import math
@@ -13,9 +14,21 @@ import json
 import shutil
 from pathlib import Path
 
+import pytest
+
 BASE_DIR = Path(__file__).resolve().parent.parent
-RUST_BIN = BASE_DIR / "bin" / "gritx-audio.exe"
+_BIN_NAME = "gritx-audio.exe" if os.name == "nt" else "gritx-audio"
+RUST_BIN = next(
+    (p for p in (BASE_DIR / "bin" / _BIN_NAME,
+                 BASE_DIR / "rust" / "gritx-audio" / "target" / "release" / _BIN_NAME) if p.exists()),
+    None,
+)
 TEMP_DIR = BASE_DIR / "data" / "test_audio"
+
+pytestmark = pytest.mark.skipif(
+    RUST_BIN is None,
+    reason="gritx-audio not built; run: cargo build --release --manifest-path rust/gritx-audio/Cargo.toml",
+)
 
 
 def generate_synthetic_wav(path: Path, duration_sec: float = 30.0, sample_rate: int = 16000):
@@ -60,7 +73,7 @@ def generate_synthetic_wav(path: Path, duration_sec: float = 30.0, sample_rate: 
 
 
 def test_rust_binary_exists():
-    assert RUST_BIN.exists(), f"gritx-audio.exe binary not found at {RUST_BIN}"
+    assert RUST_BIN.exists(), f"gritx-audio binary not found at {RUST_BIN}"
     res = subprocess.run([str(RUST_BIN), "--version"], capture_output=True, text=True)
     assert res.returncode == 0
     assert "gritx-audio" in res.stdout
@@ -147,6 +160,10 @@ def test_pipeline_integration():
 def cleanup():
     if TEMP_DIR.exists():
         shutil.rmtree(TEMP_DIR)
+
+
+def teardown_module():
+    cleanup()
 
 
 if __name__ == "__main__":
