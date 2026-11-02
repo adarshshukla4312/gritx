@@ -29,20 +29,27 @@ pub struct WavAudio {
 impl WavAudio {
     pub fn load_from_file<P: AsRef<Path>>(path: P) -> Result<Self, String> {
         let path_ref = path.as_ref();
-        let file = File::open(path_ref).map_err(|e| format!("Failed to open {:?}: {}", path_ref, e))?;
+        let file =
+            File::open(path_ref).map_err(|e| format!("Failed to open {:?}: {}", path_ref, e))?;
         let mut reader = BufReader::new(file);
 
         let mut magic = [0u8; 4];
-        reader.read_exact(&mut magic).map_err(|e| format!("Read error: {}", e))?;
+        reader
+            .read_exact(&mut magic)
+            .map_err(|e| format!("Read error: {}", e))?;
         if &magic != b"RIFF" {
             return Err("Not a valid RIFF file".to_string());
         }
 
         let mut file_size_bytes = [0u8; 4];
-        reader.read_exact(&mut file_size_bytes).map_err(|e| format!("Read error: {}", e))?;
+        reader
+            .read_exact(&mut file_size_bytes)
+            .map_err(|e| format!("Read error: {}", e))?;
 
         let mut wave_magic = [0u8; 4];
-        reader.read_exact(&mut wave_magic).map_err(|e| format!("Read error: {}", e))?;
+        reader
+            .read_exact(&mut wave_magic)
+            .map_err(|e| format!("Read error: {}", e))?;
         if &wave_magic != b"WAVE" {
             return Err("Not a valid WAVE file".to_string());
         }
@@ -74,7 +81,9 @@ impl WavAudio {
 
             if &chunk_id == b"fmt " {
                 let mut fmt_bytes = vec![0u8; chunk_size as usize];
-                reader.read_exact(&mut fmt_bytes).map_err(|e| format!("fmt read error: {}", e))?;
+                reader
+                    .read_exact(&mut fmt_bytes)
+                    .map_err(|e| format!("fmt read error: {}", e))?;
                 current_pos += chunk_size as u64;
 
                 if fmt_bytes.len() >= 16 {
@@ -84,8 +93,18 @@ impl WavAudio {
                         return Err(format!("Unsupported audio format: {}", audio_format));
                     }
                     channels = u16::from_le_bytes([fmt_bytes[2], fmt_bytes[3]]);
-                    sample_rate = u32::from_le_bytes([fmt_bytes[4], fmt_bytes[5], fmt_bytes[6], fmt_bytes[7]]);
-                    byte_rate = u32::from_le_bytes([fmt_bytes[8], fmt_bytes[9], fmt_bytes[10], fmt_bytes[11]]);
+                    sample_rate = u32::from_le_bytes([
+                        fmt_bytes[4],
+                        fmt_bytes[5],
+                        fmt_bytes[6],
+                        fmt_bytes[7],
+                    ]);
+                    byte_rate = u32::from_le_bytes([
+                        fmt_bytes[8],
+                        fmt_bytes[9],
+                        fmt_bytes[10],
+                        fmt_bytes[11],
+                    ]);
                     block_align = u16::from_le_bytes([fmt_bytes[12], fmt_bytes[13]]);
                     bits_per_sample = u16::from_le_bytes([fmt_bytes[14], fmt_bytes[15]]);
                     found_fmt = true;
@@ -97,7 +116,9 @@ impl WavAudio {
                 break;
             } else {
                 // Skip unknown chunk (e.g. LIST, JUNK, etc.)
-                reader.seek(SeekFrom::Current(chunk_size as i64)).map_err(|e| format!("Seek error: {}", e))?;
+                reader
+                    .seek(SeekFrom::Current(chunk_size as i64))
+                    .map_err(|e| format!("Seek error: {}", e))?;
                 current_pos += chunk_size as u64;
             }
         }
@@ -107,9 +128,13 @@ impl WavAudio {
         }
 
         // Read raw data bytes
-        reader.seek(SeekFrom::Start(data_offset)).map_err(|e| format!("Data seek error: {}", e))?;
+        reader
+            .seek(SeekFrom::Start(data_offset))
+            .map_err(|e| format!("Data seek error: {}", e))?;
         let mut raw_data = vec![0u8; data_size as usize];
-        reader.read_exact(&mut raw_data).map_err(|e| format!("Data read error: {}", e))?;
+        reader
+            .read_exact(&mut raw_data)
+            .map_err(|e| format!("Data read error: {}", e))?;
 
         // Convert to i16 samples for analysis
         let bytes_per_sample = (bits_per_sample / 8) as usize;
@@ -212,7 +237,12 @@ impl WavAudio {
     }
 
     /// Writes a segment from sample_start to sample_end as a valid 16kHz mono WAV file.
-    pub fn write_slice<P: AsRef<Path>>(&self, path: P, sample_start: usize, sample_end: usize) -> Result<usize, String> {
+    pub fn write_slice<P: AsRef<Path>>(
+        &self,
+        path: P,
+        sample_start: usize,
+        sample_end: usize,
+    ) -> Result<usize, String> {
         let total = self.samples.len();
         let s_start = sample_start.min(total);
         let s_end = sample_end.min(total);
@@ -233,21 +263,39 @@ impl WavAudio {
         // Standard 44-byte RIFF header
         let chunk_size = 36 + slice_bytes.len() as u32;
         writer.write_all(b"RIFF").map_err(|e| e.to_string())?;
-        writer.write_all(&chunk_size.to_le_bytes()).map_err(|e| e.to_string())?;
+        writer
+            .write_all(&chunk_size.to_le_bytes())
+            .map_err(|e| e.to_string())?;
         writer.write_all(b"WAVE").map_err(|e| e.to_string())?;
 
         writer.write_all(b"fmt ").map_err(|e| e.to_string())?;
-        writer.write_all(&16u32.to_le_bytes()).map_err(|e| e.to_string())?;
-        writer.write_all(&1u16.to_le_bytes()).map_err(|e| e.to_string())?; // PCM
-        writer.write_all(&self.header.channels.to_le_bytes()).map_err(|e| e.to_string())?;
-        writer.write_all(&self.header.sample_rate.to_le_bytes()).map_err(|e| e.to_string())?;
-        writer.write_all(&self.header.byte_rate.to_le_bytes()).map_err(|e| e.to_string())?;
-        writer.write_all(&self.header.block_align.to_le_bytes()).map_err(|e| e.to_string())?;
-        writer.write_all(&self.header.bits_per_sample.to_le_bytes()).map_err(|e| e.to_string())?;
+        writer
+            .write_all(&16u32.to_le_bytes())
+            .map_err(|e| e.to_string())?;
+        writer
+            .write_all(&1u16.to_le_bytes())
+            .map_err(|e| e.to_string())?; // PCM
+        writer
+            .write_all(&self.header.channels.to_le_bytes())
+            .map_err(|e| e.to_string())?;
+        writer
+            .write_all(&self.header.sample_rate.to_le_bytes())
+            .map_err(|e| e.to_string())?;
+        writer
+            .write_all(&self.header.byte_rate.to_le_bytes())
+            .map_err(|e| e.to_string())?;
+        writer
+            .write_all(&self.header.block_align.to_le_bytes())
+            .map_err(|e| e.to_string())?;
+        writer
+            .write_all(&self.header.bits_per_sample.to_le_bytes())
+            .map_err(|e| e.to_string())?;
 
         writer.write_all(b"data").map_err(|e| e.to_string())?;
         let subchunk2_size = slice_bytes.len() as u32;
-        writer.write_all(&subchunk2_size.to_le_bytes()).map_err(|e| e.to_string())?;
+        writer
+            .write_all(&subchunk2_size.to_le_bytes())
+            .map_err(|e| e.to_string())?;
 
         // Zero-copy direct slice buffer write
         writer.write_all(slice_bytes).map_err(|e| e.to_string())?;
@@ -282,7 +330,8 @@ pub fn slice_audio_silence_aware<P: AsRef<Path>>(
     }
 
     let out_dir = output_dir.as_ref();
-    fs::create_dir_all(out_dir).map_err(|e| format!("Failed to create output dir {:?}: {}", out_dir, e))?;
+    fs::create_dir_all(out_dir)
+        .map_err(|e| format!("Failed to create output dir {:?}: {}", out_dir, e))?;
 
     let chunk_target_samples = chunk_seconds as usize * sample_rate;
     // Cap search window to at most 30% of chunk target
@@ -341,7 +390,9 @@ pub fn slice_audio_silence_aware<P: AsRef<Path>>(
 fn print_usage() {
     eprintln!("GritX Audio Optimization Engine (Rust v0.1.0)");
     eprintln!("Usage:");
-    eprintln!("  gritx-audio slice --input <path> --output-dir <dir> [--chunk-seconds 600] [--search-window 10] [--json]");
+    eprintln!(
+        "  gritx-audio slice --input <path> --output-dir <dir> [--chunk-seconds 600] [--search-window 10] [--json]"
+    );
     eprintln!("  gritx-audio info --input <path> [--json]");
     eprintln!("  gritx-audio --version");
 }
@@ -358,7 +409,6 @@ fn main() {
     match command {
         "--version" | "-v" => {
             println!("gritx-audio 0.1.0");
-            return;
         }
         "info" => {
             let mut input: Option<String> = None;
@@ -488,7 +538,11 @@ fn main() {
                             chunk_objs.join(",")
                         );
                     } else {
-                        println!("Sliced into {} chunks in {} ms (silence-aligned)", chunks.len(), elapsed_ms);
+                        println!(
+                            "Sliced into {} chunks in {} ms (silence-aligned)",
+                            chunks.len(),
+                            elapsed_ms
+                        );
                         for c in &chunks {
                             println!(
                                 "  Chunk #{:02}: {:?} [{:.2}s -> {:.2}s] ({:.2}s)",
