@@ -1,11 +1,21 @@
+import os
+import sys
+from pathlib import Path
+
+# Run from the repo root so imports and relative data/ paths resolve.
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT))
+os.chdir(REPO_ROOT)
+
 import csv
 import json
 import re
 import urllib.request
-from pathlib import Path
 from db.schema import get_connection
 
-csv_path = Path(r"C:\Users\adars\Downloads\Google_LeetCode_Questions_3Months.csv")
+if len(sys.argv) != 2:
+    sys.exit("usage: python scripts/import_google_questions.py <google_questions.csv>")
+csv_path = Path(sys.argv[1])
 db_path = Path("data/dsa_tool.db")
 json_path = Path("data/problems.json")
 

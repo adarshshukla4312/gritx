@@ -7,8 +7,16 @@ Renders the official minimalist, rounded geometric GritX icon:
 - Specially optimized for high visibility at small taskbar sizes (16x16, 24x24, 32x32)
 - Generates SVG, high-res PNGs (512, 256, 128, 64, 48, 32, 16), and multi-size Windows .ico
 """
-import math
+import os
+import sys
 from pathlib import Path
+
+# Run from the repo root so imports and relative data/ paths resolve.
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT))
+os.chdir(REPO_ROOT)
+
+import math
 from PIL import Image, ImageDraw, ImageFilter
 
 SVG_TEMPLATE = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
@@ -210,7 +218,7 @@ def render_icon_raster(size: int = 512) -> Image.Image:
 
 
 def main():
-    frontend_dir = Path("dsa-tool/frontend")
+    frontend_dir = Path("frontend")
     icons_dir = frontend_dir / "icons"
     icons_dir.mkdir(parents=True, exist_ok=True)
 
@@ -258,21 +266,6 @@ def main():
         append_images=ico_images[1:]
     )
     print("Generated frontend favicon.ico")
-
-    # Copy to root and dsa-tool for Windows executable
-    ico_images[0].save(
-        Path("dsa-tool/gritx.ico"),
-        format="ICO",
-        sizes=ico_sizes,
-        append_images=ico_images[1:]
-    )
-    ico_images[0].save(
-        Path("gritx.ico"),
-        format="ICO",
-        sizes=ico_sizes,
-        append_images=ico_images[1:]
-    )
-    print("Generated root gritx.ico & dsa-tool/gritx.ico")
 
 
 if __name__ == "__main__":

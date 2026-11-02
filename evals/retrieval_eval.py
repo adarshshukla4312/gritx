@@ -1,10 +1,20 @@
 """
-Comprehensive test suite for the state-of-the-art hybrid semantic matching engine.
-Verifies accuracy on conversational queries, retrieval latency, and fallback resilience.
+Top-5 retrieval check for the hybrid problem matcher.
+
+Runs hand-written, lecture-style queries against the local problem DB and reports
+the rank of the expected problem and per-query latency. Requires an initialized
+data/dsa_tool.db with embeddings (start the app once to build it).
 """
-import time
+import os
 import sys
 from pathlib import Path
+
+# Run from the repo root so imports and relative data/ paths resolve.
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT))
+os.chdir(REPO_ROOT)
+
+import time
 
 sys.stdout.reconfigure(encoding="utf-8")
 

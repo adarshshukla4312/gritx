@@ -1,5 +1,13 @@
 """Quick smoke test for all modules."""
+import os
 import sys
+from pathlib import Path
+
+# Run from the repo root so imports and relative data/ paths resolve.
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT))
+os.chdir(REPO_ROOT)
+
 
 # Test 1: Config
 from config import LECTURE_DIR, DB_PATH, LLM_STANDARD_MODEL, LLM_REASONING_MODEL

@@ -7,11 +7,18 @@ Features:
 - Batch SQLite insertion & JSON catalog sync
 - Integrity audit & statistical verification
 """
+import os
 import sys
+from pathlib import Path
+
+# Run from the repo root so imports and relative data/ paths resolve.
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT))
+os.chdir(REPO_ROOT)
+
 import json
 import re
 import urllib.request
-from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8")
 
