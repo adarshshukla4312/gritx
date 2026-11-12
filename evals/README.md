@@ -37,7 +37,8 @@ before timing starts.
 
 | File | Contents |
 |---|---|
-| [`data/real.jsonl`](data/real.jsonl) | 24 problems the pipeline extracted from lectures 47–52 (arrays, bit manipulation, modular arithmetic, GCD, primes). The query text is copied verbatim from the pipeline output and frozen. |
+| [`data/real_v2.jsonl`](data/real_v2.jsonl) | **Used by the runner.** 24 problems the pipeline extracted from lectures 47–52 (arrays, bit manipulation, modular arithmetic, GCD, primes). Query text copied verbatim from the pipeline output; tags limited to what the pipeline produces (none per problem, plus each lecture's topics and techniques). |
+| [`data/real.jsonl`](data/real.jsonl) | Frozen v1: same queries and labels, but with per-problem tags the pipeline never produces (see Version and provenance). Kept for reference only. |
 | [`data/synthetic.jsonl`](data/synthetic.jsonl) | 50 hand-written, lecture-style descriptions across two pointers, sliding window, binary search, trees, graphs and DP. 25 are *variant traps*: the catalog also contains a close sibling (Jump Game vs Jump Game II). |
 | [`data/catalog_baseline_ids.txt`](data/catalog_baseline_ids.txt) | The 624 problem IDs in the catalog before eval-driven additions. |
 
@@ -71,41 +72,53 @@ at the project owner's request and recorded in each row's `judgment_call` field:
 | `51-maths-gcd/p1` | `gfg-lcm-and-gcd` | Lecture asks only for the LCM, which needs the GCD anyway |
 | `51-maths-gcd/p3` | `lc-1250` Good Array | Stated differently, but both reduce to gcd(all) == 1 |
 
-Never edit v1 after seeing a result. To grow the set, add rows as v2 and re-run every
-configuration on v2, so results always compare like with like.
+**v2 (2026-11-13, tag `evals-v2`, the current version).** v1's real rows carried per-problem
+tags written by whoever built the labels; the pipeline never produces those, so v1 overstated
+per-problem recall (18/20 in the top 5 vs 17/20 with realistic inputs) and understated how
+much lecture-wide tags hurt. v2 keeps every query and label from v1 and only replaces the
+tags: none per problem, and each lecture's own topics and techniques for lecture mode.
 
-## Results (strict scoring, full catalog)
+Never edit a released version after seeing a result. To grow the set, add a new version and
+re-run every configuration on it, so results always compare like with like.
 
-Measured 2026-11-12 on an Intel Core 5 210H laptop. Latency was noisy because other work was
-running on the machine, so treat it as indicative only.
+## Results (v2, strict scoring, full catalog)
+
+Measured 2026-11-13 on an Intel Core 5 210H laptop. Latency is indicative only; other work
+was running on the machine.
 
 | Configuration | n | R@1 | R@5 (95% CI) | R@25 | MRR |
 |---|---|---|---|---|---|
-| real, per-problem, bm25 | 20 | 14 (70%) | 17 (85%, 65–100%) | 20 (100%) | 0.765 |
-| real, per-problem, dense | 20 | 12 (60%) | 17 (85%, 65–100%) | 20 (100%) | 0.727 |
-| real, per-problem, hybrid | 20 | 13 (65%) | 18 (90%, 75–100%) | 20 (100%) | 0.740 |
-| real, lecture, bm25 | 20 | 5 (25%) | 13 (65%, 45–85%) | 19 (95%) | 0.411 |
-| real, lecture, dense | 20 | 5 (25%) | 10 (50%, 30–70%) | 14 (70%) | 0.371 |
-| real, lecture, hybrid | 20 | 6 (30%) | 10 (50%, 30–70%) | 16 (80%) | 0.421 |
+| real, per-problem, bm25 | 20 | 13 (65%) | 16 (80%, 60–95%) | 18 (90%) | 0.705 |
+| real, per-problem, dense | 20 | 13 (65%) | 17 (85%, 65–100%) | 19 (95%) | 0.753 |
+| real, per-problem, hybrid | 20 | 13 (65%) | 17 (85%, 65–100%) | 19 (95%) | 0.753 |
+| real, lecture, bm25 | 20 | 5 (25%) | 13 (65%, 45–85%) | 19 (95%) | 0.414 |
+| real, lecture, dense | 20 | 4 (20%) | 8 (40%, 20–60%) | 14 (70%) | 0.328 |
+| real, lecture, hybrid | 20 | 5 (25%) | 8 (40%, 20–60%) | 14 (70%) | 0.342 |
 | synthetic, bm25 | 50 | 8 (16%) | 20 (40%, 26–52%) | 31 (62%) | 0.275 |
 | synthetic, dense | 50 | 17 (34%) | 37 (74%, 62–86%) | 46 (92%) | 0.493 |
 | synthetic, hybrid | 50 | 15 (30%) | 33 (66%, 52–78%) | 45 (90%) | 0.442 |
 
 **Catalog coverage of the real split:** baseline 10/24 (42%) → full 20/24 (83%).
 
+**What the LLM actually sees** (`scripts/replay_candidates.py`): before, one search per lecture
+with 25 candidates contained the right problem for 14/20; now, 8 candidates per problem
+contain it for 18/20.
+
 ### What the numbers support
 - **One search per lecture loses a lot.** With the production hybrid scorer, top-5 hits drop
-  from 18/20 to 10/20 and 4 answers fall out of the top 25 entirely, so the LLM never sees
-  them. The confidence intervals don't overlap. This is the case for querying per problem.
+  from 17/20 to 8/20, and 6 answers fall out of the top 25 entirely, so the LLM never sees
+  them. The confidence intervals don't overlap. This is why the app now searches per problem.
 - **Dense beats keyword search on paraphrased descriptions:** 37/50 vs 20/50 in the top 5,
   again with non-overlapping intervals.
-- **On real lecture text all three modes are about equal** (17–18 of 20). Lecture extractions
+- **On real lecture text the three modes are close** (16–17 of 20). Lecture extractions
   reuse textbook wording, so keyword search does well there.
+- **Adding the lecture's topics to every problem's search hurts:** with them, per-problem
+  hybrid finds the right problem within 8 candidates for 15/20; without them, 18/20.
 - **The production hybrid trails plain dense on paraphrases** (33 vs 37 of 50; the intervals
   overlap, so this isn't conclusive). Its tag and title weights don't seem to help, which
   makes rank fusion of BM25 and dense the natural next experiment.
 
 ### What they don't support
-- Differences of one or two queries on the real split, such as hybrid 18 vs bm25 17. With
+- Differences of one or two queries on the real split, such as dense 17 vs bm25 16. With
   n = 20, one query is 5 points.
 - Any latency comparison between modes.

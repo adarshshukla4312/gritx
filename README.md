@@ -54,7 +54,7 @@ indicative only.
 | What | Result |
 |---|---|
 | CPU worker threads while the iGPU worker runs (same audio) | 4 threads (one per P-core): **24.9 s** · 6: 27.6 s · 10: 30.3 s |
-| Retrieval: one search per lecture (current app) vs one per problem, 20 real lecture problems, hybrid | top-5 hit rate **10/20 (50%) → 18/20 (90%)** |
+| Step-3 retrieval, one search per lecture (before) vs one per extracted problem (now), 20 real lecture problems | correct problem in the top 5: **8/20 → 17/20**; among the candidates the LLM is shown: **14/20 → 18/20** |
 | Retrieval on 50 paraphrased problem descriptions, top-5 hit rate | keyword (BM25) **20/50 (40%)** · dense **37/50 (74%)** · current hybrid 33/50 (66%) |
 
 Using more threads made it slower: the E-cores hold up OpenMP barrier sync while the iGPU
@@ -141,13 +141,10 @@ tests/               pytest suite
 
 ## Roadmap and known limitations
 
-- **Retrieval:** the app still searches once per lecture; the benchmark shows one search
-  per problem is much better. The hybrid scorer also trails plain dense search on
-  paraphrased queries, so rank fusion (BM25 + dense) is the next experiment.
+- **Retrieval:** the hybrid scorer trails plain dense search on paraphrased queries, so
+  rank fusion (BM25 + dense) is the next experiment.
 - **Evaluation:** grow the real split beyond 6 lectures, have a human check the labels,
   and measure timestamp error before and after alignment.
-- LLM matches are tied to extracted problems by list position. They should be tied by an
-  explicit ID.
 - Problems the model suggests that aren't in the catalog are inserted straight into it.
   They should go to a review queue.
 - Hardware detection and the iGPU path target Windows with Intel graphics. Other platforms
