@@ -9935,18 +9935,16 @@
     "difficulty": "Easy",
     "patterns": [
       "Array",
-      "Bit Manipulation",
       "Math",
-      "Hash Table"
+      "Bit Manipulation",
+      "Hashing"
     ],
     "related_variants": [
       "lc-41",
-      "lc-287",
-      "tuf-find-the-repeating-and-missing-number"
+      "lc-287"
     ],
     "prerequisites": [
-      "Array",
-      "Bit Manipulation"
+      "Array"
     ],
     "description": "Given an array nums containing n distinct numbers in the range [0, n], return the only number in the range that is missing from the array."
   },
@@ -9959,7 +9957,6 @@
     "patterns": [
       "Matrix",
       "Binary Search",
-      "Two Pointers",
       "Divide and Conquer"
     ],
     "related_variants": [
@@ -9969,7 +9966,7 @@
       "Matrix",
       "Binary Search"
     ],
-    "description": "Write an efficient algorithm that searches for a value target in an m x n integer matrix where integers in each row are sorted in ascending from left to right, and integers in each column are sorted in ascending from top to bottom."
+    "description": "Search for a target value in an m x n integer matrix in which each row is sorted in ascending order from left to right and each column is sorted in ascending order from top to bottom."
   },
   {
     "id": "lc-1010",
@@ -9979,21 +9976,17 @@
     "difficulty": "Medium",
     "patterns": [
       "Array",
-      "Hash Table",
-      "Math",
-      "Counting",
-      "Modular Arithmetic"
+      "Hashing",
+      "Counting"
     ],
     "related_variants": [
-      "lc-1",
-      "lc-1497"
+      "lc-1"
     ],
     "prerequisites": [
       "Array",
-      "Hash Table",
-      "Modular Arithmetic"
+      "Hashing"
     ],
-    "description": "You are given a list of songs where the ith song has a duration of time[i] seconds. Return the number of pairs of songs for which their total duration in seconds is divisible by 60."
+    "description": "Given a list of song durations in seconds, return the number of pairs of songs whose total duration is divisible by 60."
   },
   {
     "id": "lc-974",
@@ -10003,9 +9996,8 @@
     "difficulty": "Medium",
     "patterns": [
       "Array",
-      "Hash Table",
-      "Prefix Sum",
-      "Modular Arithmetic"
+      "Hashing",
+      "Prefix Sum"
     ],
     "related_variants": [
       "lc-560",
@@ -10013,10 +10005,9 @@
     ],
     "prerequisites": [
       "Array",
-      "Prefix Sum",
-      "Hash Table"
+      "Prefix Sum"
     ],
-    "description": "Given an integer array nums and an integer k, return the number of non-empty subarrays that have a sum divisible by k. A subarray is a contiguous part of an array."
+    "description": "Given an integer array nums and an integer k, return the number of non-empty contiguous subarrays whose sum is divisible by k."
   },
   {
     "id": "lc-1250",
@@ -10027,194 +10018,95 @@
     "patterns": [
       "Array",
       "Math",
-      "Number Theory",
-      "GCD"
-    ],
-    "related_variants": [
-      "lc-1979",
-      "tuf-gcd-of-two-numbers"
-    ],
-    "prerequisites": [
-      "Math",
-      "GCD",
       "Number Theory"
     ],
-    "description": "Given an array nums of positive integers. Your task is to select some subset of nums, multiply each element by an integer and all other elements by 0, then sum them to obtain 1. Return True if it is possible, otherwise return False."
+    "related_variants": [],
+    "prerequisites": [
+      "Math"
+    ],
+    "description": "Given an array of positive integers, select some subset of the numbers, multiply each selected number by any integer and add them up. Return true if the result can be exactly 1, otherwise false."
   },
   {
     "id": "gfg-sieve-of-eratosthenes",
     "title": "Sieve of Eratosthenes",
-    "platform": "GeeksforGeeks",
+    "platform": "GeeksForGeeks",
     "url": "https://www.geeksforgeeks.org/problems/sieve-of-eratosthenes5242/1",
     "difficulty": "Easy",
     "patterns": [
       "Math",
-      "Number Theory",
-      "Prime Numbers",
-      "Sieve"
+      "Number Theory"
     ],
     "related_variants": [
-      "lc-204",
-      "tuf-check-for-prime-number"
+      "lc-204"
     ],
     "prerequisites": [
-      "Math",
-      "Array"
+      "Math"
     ],
-    "description": "Given a number N, calculate and return all the prime numbers less than or equal to N using the Sieve of Eratosthenes algorithm."
+    "description": "Given a number N, return all prime numbers less than or equal to N."
   },
   {
     "id": "gfg-lcm-and-gcd",
     "title": "LCM And GCD",
-    "platform": "GeeksforGeeks",
+    "platform": "GeeksForGeeks",
     "url": "https://www.geeksforgeeks.org/problems/lcm-and-gcd4516/1",
     "difficulty": "Easy",
     "patterns": [
       "Math",
-      "Number Theory",
-      "GCD",
-      "Euclidean Algorithm"
+      "Number Theory"
     ],
-    "related_variants": [
-      "tuf-gcd-of-two-numbers",
-      "lc-1979"
-    ],
+    "related_variants": [],
     "prerequisites": [
-      "Math",
-      "Euclidean Algorithm"
+      "Math"
     ],
-    "description": "Given two numbers a and b, compute and return both their Least Common Multiple (LCM) and Greatest Common Divisor (GCD) using the relation LCM(a, b) * GCD(a, b) = a * b."
+    "description": "Given two integers A and B, return their least common multiple (LCM) and greatest common divisor (GCD)."
   },
   {
     "id": "gfg-sum-of-xor-of-all-pairs",
-    "title": "Sum of XOR of all pairs",
-    "platform": "GeeksforGeeks",
+    "title": "Sum of XORs of All Pairs",
+    "platform": "GeeksForGeeks",
     "url": "https://www.geeksforgeeks.org/problems/sum-of-xor-of-all-pairs0723/1",
     "difficulty": "Medium",
     "patterns": [
       "Bit Manipulation",
-      "Bitwise Contribution Technique",
       "Array"
     ],
-    "related_variants": [
-      "lc-477",
-      "lc-1863"
-    ],
+    "related_variants": [],
     "prerequisites": [
-      "Bit Manipulation",
+      "Bit Manipulation"
+    ],
+    "description": "Given an array of N integers, return the sum of the XOR of every pair of elements in the array."
+  },
+  {
+    "id": "gfg-gcd-of-array",
+    "title": "GCD of Array",
+    "platform": "GeeksForGeeks",
+    "url": "https://www.geeksforgeeks.org/problems/gcd-of-array0614/1",
+    "difficulty": "Easy",
+    "patterns": [
+      "Math",
+      "Number Theory",
       "Array"
     ],
-    "description": "Given an array of integers, find the sum of XOR of all unordered pairs (i < j). The optimal solution counts set bits (A) and unset bits (B) at each bit position 0..30 and adds A * B * (1 << i) to the total."
+    "related_variants": [],
+    "prerequisites": [
+      "Math"
+    ],
+    "description": "Given an array of N positive integers, return the greatest common divisor of all the elements."
   },
   {
-    "id": "interviewbit-delete-one",
-    "title": "Delete One",
-    "platform": "InterviewBit",
-    "url": "https://www.interviewbit.com/problems/delete-one/",
-    "difficulty": "Medium",
+    "id": "cses-1713",
+    "title": "Counting Divisors",
+    "platform": "CSES",
+    "url": "https://cses.fi/problemset/task/1713",
+    "difficulty": "Easy",
     "patterns": [
       "Math",
-      "GCD",
-      "Prefix Suffix",
-      "Array",
       "Number Theory"
     ],
-    "related_variants": [
-      "lc-1979",
-      "tuf-gcd-of-two-numbers"
-    ],
+    "related_variants": [],
     "prerequisites": [
-      "Math",
-      "GCD",
-      "Prefix Sum"
+      "Math"
     ],
-    "description": "Given an integer array A of size N. You have to delete one element such that the GCD (Greatest Common Divisor) of the remaining array is maximum. Return the maximum value of GCD."
-  },
-  {
-    "id": "spoj-pric",
-    "title": "Prime Count (Range Prime Queries)",
-    "platform": "SPOJ",
-    "url": "https://www.spoj.com/problems/PRIC/",
-    "difficulty": "Medium",
-    "patterns": [
-      "Math",
-      "Number Theory",
-      "Sieve of Eratosthenes",
-      "Prefix Sum"
-    ],
-    "related_variants": [
-      "lc-204",
-      "gfg-sieve-of-eratosthenes"
-    ],
-    "prerequisites": [
-      "Sieve of Eratosthenes",
-      "Prefix Sum"
-    ],
-    "description": "Given Q queries each consisting of a range [L, R], count the number of prime numbers in the range [L, R]. Efficiently solved by precomputing prime flags up to max(R) using Sieve of Eratosthenes and building a prefix sum array to answer each query in O(1) time."
-  },
-  {
-    "id": "spoj-pfquery",
-    "title": "Prime Factorization Queries",
-    "platform": "SPOJ",
-    "url": "https://www.spoj.com/problems/FACTCG2/",
-    "difficulty": "Medium",
-    "patterns": [
-      "Math",
-      "Number Theory",
-      "Smallest Prime Factor Sieve",
-      "Prime Factorization"
-    ],
-    "related_variants": [
-      "tuf-prime-factorisation-of-a-number"
-    ],
-    "prerequisites": [
-      "Sieve of Eratosthenes",
-      "Prime Factorization"
-    ],
-    "description": "Given multiple queries with an integer N (up to 10^6), output the prime factorization of N. Precompute the Smallest Prime Factor (SPF) for all numbers up to N using a modified sieve, allowing each factorization query to be answered in O(log N) time by repeatedly dividing by spf[x]."
-  },
-  {
-    "id": "spoj-ndiv",
-    "title": "Number of Divisors",
-    "platform": "SPOJ",
-    "url": "https://www.spoj.com/problems/NDIV/",
-    "difficulty": "Medium",
-    "patterns": [
-      "Math",
-      "Number Theory",
-      "Prime Factorization",
-      "Divisors"
-    ],
-    "related_variants": [
-      "tuf-divisors-of-a-number"
-    ],
-    "prerequisites": [
-      "Prime Factorization",
-      "Number Theory"
-    ],
-    "description": "Given integers, compute the total number of positive divisors for each integer using its prime factorization p1^a1 * p2^a2 * ... * pk^ak and the formula (a1 + 1) * (a2 + 1) * ... * (ak + 1)."
-  },
-  {
-    "id": "auto-educational-pigeonhole-subarray-divisibl",
-    "title": "Find Subarray with Sum Divisible by N (Pigeonhole Principle)",
-    "platform": "Educational",
-    "url": "https://www.geeksforgeeks.org/find-a-sub-array-with-sum-divisible-by-n/",
-    "difficulty": "Medium",
-    "patterns": [
-      "Modular Arithmetic",
-      "Pigeonhole Principle",
-      "Prefix Sum",
-      "Hash Table"
-    ],
-    "related_variants": [
-      "lc-974",
-      "lc-523"
-    ],
-    "prerequisites": [
-      "Modular Arithmetic",
-      "Prefix Sum",
-      "Pigeonhole Principle"
-    ],
-    "description": "Given an array of N integers, find any contiguous subarray whose sum is divisible by N. By the Pigeonhole Principle on the N prefix sums modulo N, there must exist either a prefix sum that is a multiple of N or two prefix sums with identical remainders, guaranteeing an O(N) solution using a hash table of first seen remainder indices."
+    "description": "Given n integers, print for each integer the number of positive divisors it has."
   }
 ]
