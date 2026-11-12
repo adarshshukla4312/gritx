@@ -26,6 +26,8 @@ data/dsa_tool.db
 *.db
 *.db-journal
 benchmark_results.json
+!evals/reports/
+!evals/reports/*
 *backup*.json
 data/recovery/
 data/test_audio/
@@ -61,3 +63,6 @@ target/
 .streamlit/
 scratch/
 **/scratch/
+
+# Local planning notes (not published)
+context/
