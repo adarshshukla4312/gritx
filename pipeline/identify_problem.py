@@ -16,7 +16,11 @@ from config import (
     BASE_DIR
 )
 from db.schema import get_lecture, get_all_problems, upsert_lecture, get_connection
-from pipeline.match_db import find_candidates, store_candidates, build_problem_query
+from pipeline.match_db import (
+    find_candidates,
+    store_candidates,
+    build_problem_query
+)
 from pipeline.extract_concepts import get_llm_client, load_prompt
 from pipeline.pipeline_version import compute_pipeline_hash
 
@@ -153,6 +157,72 @@ def build_candidate_blocks(
     return cands_str, candidates_by_ref
 
 
+def parse_matches(
+    matches: list,
+    problems_discussed: list,
+    candidates_by_ref: dict[str, list]
+) -> list[dict]:
+    """
+    Maps matches by problem_ref. If problem_ref is missing or unknown, logs warning
+    and skips it (never falling back to list position).
+    Validates best_match: if not in that problem's candidate list (by problem_id),
+    treats as None/null, logs warning, and preserves reasoning.
+    Sets problems_discussed[idx]["matched_problem_id"] = best_match.
+    Returns validated matches list.
+    """
+    if candidates_by_ref is None:
+        candidates_by_ref = {}
+
+    prob_by_ref: dict[str, tuple[int, dict]] = {}
+    for idx, p in enumerate(problems_discussed):
+        if isinstance(p, dict):
+            p["matched_problem_id"] = None
+            ref = p.get("ref", f"p{idx}")
+            prob_by_ref[ref] = (idx, p)
+
+    validated_matches: list[dict] = []
+
+    for m in matches:
+        if not isinstance(m, dict):
+            logger.warning(f"Match item is not a dict, skipping: {m}")
+            continue
+
+        ref = m.get("problem_ref")
+        if not ref or not isinstance(ref, str):
+            logger.warning(f"Match item missing problem_ref, skipping: {m}")
+            continue
+
+        if ref not in prob_by_ref:
+            logger.warning(f"Unknown problem_ref '{ref}', skipping match: {m}")
+            continue
+
+        idx, prob = prob_by_ref[ref]
+        best_match = m.get("best_match")
+
+        cand_list = candidates_by_ref.get(ref, [])
+        valid_cand_ids = {
+            c.get("problem_id") for c in cand_list
+            if isinstance(c, dict) and "problem_id" in c
+        }
+
+        if best_match:
+            if best_match not in valid_cand_ids:
+                logger.warning(
+                    f"best_match '{best_match}' for problem_ref '{ref}' not in candidate list. "
+                    f"Treating as None. Reasoning: {m.get('reasoning', '')}"
+                )
+                best_match = None
+                m["best_match"] = None
+        else:
+            best_match = None
+            m["best_match"] = None
+
+        prob["matched_problem_id"] = best_match
+        problems_discussed[idx]["matched_problem_id"] = best_match
+        validated_matches.append(m)
+
+    return validated_matches
+
 
 def unified_concept_analysis(
     lecture_id: str,
@@ -218,7 +288,6 @@ def unified_concept_analysis(
         return {"matches": [], "concept_ladder": [], "mcqs": [], "candidates_by_ref": candidates_by_ref}
 
 
-
 def process_identification(
     lecture_id: str,
     course_context: str = "",
@@ -249,23 +318,42 @@ def process_identification(
     matches = result_data.get("matches", [])
     concept_ladder = result_data.get("concept_ladder", [])
     mcqs = result_data.get("mcqs", [])
-    
-    # Store candidate matches in DB automatically as confirmed=1 and attach to problems_discussed
-    for idx, m in enumerate(matches):
+    candidates_by_ref = result_data.get("candidates_by_ref")
+    if candidates_by_ref is None:
+        lecture_patterns = list(set(topics + techniques))
+        _, candidates_by_ref = build_candidate_blocks(
+            problems_discussed, all_problems, lecture_patterns, top_k=8
+        )
+
+    # 2. Parse and validate matches against candidates by problem_ref
+    validated_matches = parse_matches(matches, problems_discussed, candidates_by_ref)
+
+    # Build ref lookup for problems_discussed
+    prob_by_ref = {
+        p.get("ref"): p for p in problems_discussed
+        if isinstance(p, dict) and "ref" in p
+    }
+
+    # 3. Store validated candidate matches in DB automatically as confirmed=1
+    for m in validated_matches:
+        ref = m.get("problem_ref")
+        prob = prob_by_ref.get(ref)
         orig_desc = m.get("original_desc", "Lecture problem")
         best_match = m.get("best_match")
         confidence = m.get("confidence", 0.8)
         reasoning = m.get("reasoning", "")
-        
+
         if m.get("no_match_found") and m.get("suggested_new_problem"):
             new_id = auto_insert_discovered_problem(m["suggested_new_problem"], DB_PATH)
             if new_id:
                 best_match = new_id
-                
+                if prob:
+                    prob["matched_problem_id"] = new_id
+                m["best_match"] = new_id
+
         ts_range = []
-        if idx < len(problems_discussed) and isinstance(problems_discussed[idx], dict):
-            ts_range = problems_discussed[idx].get("timestamp_range", [])
-            problems_discussed[idx]["matched_problem_id"] = best_match
+        if prob:
+            ts_range = prob.get("timestamp_range", [])
 
         ts_start = ts_range[0] if len(ts_range) == 2 else ""
         ts_end = ts_range[1] if len(ts_range) == 2 else ""
@@ -294,4 +382,4 @@ def process_identification(
     lecture["status"] = "identified"
     upsert_lecture(DB_PATH, lecture)
     
-    return matches
+    return validated_matches

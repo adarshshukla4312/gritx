@@ -33,16 +33,22 @@
   <!-- TASK 1: PROBLEM GROUNDING & AUTO-DISCOVERY -->
   <task id="1" name="problem_matching_and_discovery">
     <objective>
-      For each problem in &lt;problems_discussed_in_lecture&gt;, identify the exact canonical LeetCode problem or auto-discover it if missing from &lt;candidate_database_problems&gt;.
+      For each problem in &lt;problems_discussed_in_lecture&gt;, identify the exact canonical LeetCode problem from its candidate block in &lt;candidate_database_problems&gt;, or auto-discover it if missing.
     </objective>
     <rules priority="high">
-      <rule id="T1_R1_no_force_matching">
+      <rule id="T1_R1_problem_ref">
+        Each match object MUST include `problem_ref` ("p0", "p1", ...) matching the corresponding problem from &lt;problems_discussed_in_lecture&gt;.
+      </rule>
+      <rule id="T1_R2_candidate_scoping">
+        `best_match` MUST be one of that problem's candidates listed under its problem block in &lt;candidate_database_problems&gt;, or `null`. NEVER select a candidate from another problem's candidate block.
+      </rule>
+      <rule id="T1_R3_no_force_matching">
         Do NOT force-fit weak or generic database candidates. If a candidate does not match the core trick, constraints, and algorithmic intent, reject it.
       </rule>
-      <rule id="T1_R2_auto_discovery_trigger">
+      <rule id="T1_R4_auto_discovery_trigger">
         If no database candidate achieves a high-confidence match (confidence &lt; 0.7), set `no_match_found: true` and `best_match: null`.
       </rule>
-      <rule id="T1_R3_rich_discovery_payload">
+      <rule id="T1_R5_rich_discovery_payload">
         When `no_match_found: true`, provide complete metadata for the canonical real-world problem in `suggested_new_problem` (include canonical `id`, `title`, `platform`, `difficulty`, `patterns` array, and a clear `description`).
       </rule>
     </rules>
@@ -121,6 +127,7 @@ Respond with ONLY valid JSON adhering strictly to this schema:
 {
   "matches": [
     {
+      "problem_ref": "p0",
       "original_desc": "string",
       "best_match": "lc-XXX or null",
       "confidence": 0.95,
