@@ -507,23 +507,11 @@ const ProblemsPage = {
 
         if (filtered.length === 0) {
             navContainer.innerHTML = `
-                <div style="padding: 2rem 1rem; color: var(--color-ash); font-size: 13px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px;">
-                    ${Icons.svg('search', {class: 'icon-lg', style: 'margin-bottom: 4px; color: var(--color-stone);'})}
+                <div style="padding: 2rem 1rem; color: var(--color-ash); font-size: 13px; text-align: center;">
+                    ${Icons.svg('search', {class: 'icon-lg', style: 'margin-bottom: 8px; color: var(--color-stone);'})}
                     <div>No lectures match "<strong>${Utils.escapeHtml(this._searchQuery)}</strong>"</div>
-                    <button type="button" class="btn-ghost btn-sm" id="clearProblemsSearchBtn" style="color: var(--color-accent-green); cursor: pointer;">
-                        Clear Search
-                    </button>
                 </div>
             `;
-            const clearBtn = navContainer.querySelector('#clearProblemsSearchBtn');
-            if (clearBtn) {
-                clearBtn.onclick = () => {
-                    this._searchQuery = '';
-                    const searchInput = this._container?.querySelector('#problemsSearchInput');
-                    if (searchInput) searchInput.value = '';
-                    this._renderLectureList();
-                };
-            }
             return;
         }
 
@@ -541,7 +529,7 @@ const ProblemsPage = {
                                 ${parsed.numStr ? `<span class="lecture-num-pill">${parsed.numStr}</span>` : ''}
                                 ${parsed.module ? `<span class="lecture-module-pill">${Utils.escapeHtml(parsed.module)}</span>` : ''}
                             </div>
-                            <span class="lecture-prob-badge" style="font-family: var(--font-mono, monospace); font-variant-numeric: tabular-nums; text-align: right;">
+                            <span class="lecture-prob-badge">
                                 ${Icons.svg('code-2', {class: 'icon-xs'})} ${count}
                             </span>
                         </div>
@@ -578,11 +566,11 @@ const ProblemsPage = {
                     return `
                     <div class="question-nav-item ${isActive ? 'active' : ''}" data-problem-index="${idx}" tabindex="0" role="button" aria-pressed="${isActive}">
                         <div class="flex-row gap-sm" style="align-items: flex-start; width: 100%; min-width: 0;">
-                            <span class="question-nav-index" style="font-family: var(--font-mono, monospace); font-variant-numeric: tabular-nums; text-align: right;">${numStr}</span>
+                            <span class="question-nav-index">${numStr}</span>
                             <div class="question-nav-content">
                                 <div class="question-nav-title">${Utils.escapeHtml(desc)}</div>
                                 ${ts.length === 2 ? `
-                                <div class="question-nav-meta" style="font-family: var(--font-mono, monospace); font-variant-numeric: tabular-nums;">
+                                <div class="question-nav-meta">
                                     ${Icons.svg('clock', {class: 'icon-xs'})} ${Utils.formatTimestampRange(ts)}
                                 </div>` : ''}
                             </div>
@@ -980,7 +968,7 @@ const ProblemsPage = {
                 const origHtml = frostedBtn.innerHTML;
                 frostedBtn.disabled = true;
                 frostedBtn.innerHTML = `
-                    <span class="inline-spinner" style="display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.25); border-top-color: var(--text, oklch(0.96 0.025 255)); border-radius: 50%; animation: spin 0.8s linear infinite; margin-right: 6px;"></span>
+                    <span class="inline-spinner" style="display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.25); border-top-color: #fff; border-radius: 50%; animation: spin 0.8s linear infinite; margin-right: 6px;"></span>
                     <span class="loading-label">Synthesizing ${Utils.escapeHtml(displayLangName)}... (0s)</span>
                 `;
                 stateRollbacks.push(() => {

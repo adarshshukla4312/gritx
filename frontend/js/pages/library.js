@@ -108,7 +108,7 @@ window.LibraryPage = {
                     <span class="body-sm" style="color: var(--color-ash); font-weight: 500; white-space: nowrap;">Lectures Folder:</span>
                     <span id="currentLectureDir" class="code-badge" style="font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 65%; cursor: pointer;" title="Click to change lecture directory">${this._currentLectureDir || 'Detecting...'}</span>
                 </div>
-                <button class="btn-ghost btn-crispy" id="changeFolderBtn" style="flex-shrink: 0; padding: 6px 14px; font-size: 0.82rem;">Change Folder</button>
+                <button class="btn-ghost" id="changeFolderBtn" style="flex-shrink: 0; padding: 6px 14px; font-size: 0.82rem;">Change Folder</button>
             </div>
 
             <div class="glass-card flex-row gap-md" style="align-items: center; margin-bottom: 1.5rem; padding: 10px 16px; flex-wrap: wrap;">
@@ -120,11 +120,11 @@ window.LibraryPage = {
                         'All', 'New', 'Incomplete', 'Complete'
                     ], 'libraryStatusFilter', 'All')}
                 </div>
-                <button class="btn-ghost btn-crispy" data-action="rescan" id="rescanBtn" style="flex-shrink: 0;">${Icons.svg('refresh-cw', {class: 'icon-sm'})} Rescan</button>
-                <button class="btn-primary btn-moody" data-action="process-all" id="processAllBtn" style="flex-shrink: 0;">Process All</button>
+                <button class="btn-ghost" data-action="rescan" id="rescanBtn" style="flex-shrink: 0;">${Icons.svg('refresh-cw', {class: 'icon-sm'})} Rescan</button>
+                <button class="btn-primary" data-action="process-all" id="processAllBtn" style="flex-shrink: 0;">Process All</button>
             </div>
             
-            <div class="body-sm" style="margin-bottom: 1rem; color: var(--color-ash); font-variant-numeric: tabular-nums;" id="lectureCount">
+            <div class="body-sm" style="margin-bottom: 1rem; color: var(--color-ash);" id="lectureCount">
                 Loading...
             </div>
             
@@ -192,38 +192,7 @@ window.LibraryPage = {
         
         if (listContainer) {
             if (filtered.length === 0) {
-                if (query || statusFilter !== 'all') {
-                    listContainer.innerHTML = Components.emptyState(
-                        Icons.svg('search', {style: 'width: 48px; height: 48px; color: var(--color-accent-blue);'}),
-                        `No lectures found matching "${query || statusFilter}".`,
-                        'Clear Filters',
-                        'javascript:void(0)'
-                    );
-                    const actionBtn = listContainer.querySelector('.empty-state-action, a[href="javascript:void(0)"], button');
-                    if (actionBtn) {
-                        actionBtn.onclick = (e) => {
-                            e.preventDefault();
-                            if (searchInput) searchInput.value = '';
-                            if (statusSelect) statusSelect.value = 'All';
-                            this.renderList();
-                        };
-                    }
-                } else {
-                    listContainer.innerHTML = Components.emptyState(
-                        Icons.svg('inbox', {style: 'width: 48px; height: 48px;'}),
-                        'No lectures detected in your configured folder. Connect or scan your course video folder.',
-                        'Rescan Library',
-                        'javascript:void(0)'
-                    );
-                    const actionBtn = listContainer.querySelector('.empty-state-action, a[href="javascript:void(0)"], button');
-                    if (actionBtn) {
-                        actionBtn.onclick = (e) => {
-                            e.preventDefault();
-                            const rescanBtn = document.getElementById('rescanBtn');
-                            if (rescanBtn) rescanBtn.click();
-                        };
-                    }
-                }
+                listContainer.innerHTML = Components.emptyState(Icons.svg('inbox', {style: 'width: 48px; height: 48px;'}), 'No lectures found matching your criteria.');
             } else {
                 listContainer.innerHTML = filtered.map(l => Components.lectureCard(l, this._pipelineHash)).join('');
             }
