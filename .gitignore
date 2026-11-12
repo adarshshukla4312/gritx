@@ -66,3 +66,7 @@ scratch/
 
 # Local planning notes (not published)
 context/
+
+# Eval artifacts: cached catalog databases and raw run reports
+evals/.cache/
+evals/reports/

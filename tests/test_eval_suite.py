@@ -1,172 +1,166 @@
 """
-Unit tests for the GritX Retrieval Evaluation Suite.
-Tests:
-- Metrics: Recall@1, Recall@5, Recall@25, MRR, Latency percentiles
-- BM25: Keyword indexing and ranking
-- Evaluator: End-to-end dataset loading and ranking logic
+Tests for the retrieval eval suite: metrics, BM25, the runner's scoring logic,
+and integrity checks on the frozen label files. None of these need model downloads.
 """
+import json
 import sys
 from pathlib import Path
 
-# Add project root to sys.path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from evals.bm25 import BM25Index
+from evals.eval_runner import (
+    BASELINE_IDS,
+    SPLIT_FILES,
+    evaluate,
+    group_by_lecture,
+    lecture_query,
+    load_catalog,
+    load_split,
+)
 from evals.metrics import (
+    bootstrap_ci,
+    calculate_latency_percentiles,
+    calculate_mrr,
+    compute_metrics_bundle,
     compute_retrieval_rank,
-    calculate_recall_at_k,
+    format_results_table,
     recall_at_1,
     recall_at_5,
     recall_at_25,
-    calculate_mrr,
-    calculate_latency_percentiles,
-    compute_metrics_bundle,
-    format_executive_ascii_table,
 )
-from evals.bm25 import BM25Index, tokenize
-from evals.eval_runner import RetrievalEvaluator, load_dataset_split
 
 
-def test_compute_retrieval_rank():
+# ─── Metrics ─────────────────────────────────────────────────────────────────
+
+def test_rank_is_strict_by_default():
     retrieved = ["lc-1", "lc-2", "lc-3", "lc-4", "lc-5"]
-
-    # Rank 1 match
     assert compute_retrieval_rank(retrieved, "lc-1") == 1
-    # Rank 3 match
     assert compute_retrieval_rank(retrieved, "lc-3") == 3
-    # Not found
     assert compute_retrieval_rank(retrieved, "lc-999") is None
-
-    # Acceptable variant match
-    assert compute_retrieval_rank(retrieved, "lc-999", ["lc-4"]) == 4
-    # Acceptable variant disabled
-    assert compute_retrieval_rank(retrieved, "lc-999", ["lc-4"], allow_acceptable=False) is None
+    # An acceptable ID only counts when lenient scoring is asked for.
+    assert compute_retrieval_rank(retrieved, "lc-999", ["lc-4"]) is None
+    assert compute_retrieval_rank(retrieved, "lc-999", ["lc-4"], allow_acceptable=True) == 4
 
 
-def test_recall_metrics():
-    # 5 queries: rank 1, rank 3, rank 5, rank 10, None (miss)
+def test_recall_and_mrr():
     ranks = [1, 3, 5, 10, None]
-
-    # R@1: rank 1 only -> 1/5 = 0.2000
     assert recall_at_1(ranks) == 0.2
-
-    # R@5: ranks 1, 3, 5 -> 3/5 = 0.6000
     assert recall_at_5(ranks) == 0.6
-
-    # R@25: ranks 1, 3, 5, 10 -> 4/5 = 0.8000
     assert recall_at_25(ranks) == 0.8
-
-    # Edge cases
-    assert calculate_recall_at_k([], 5) == 0.0
-    assert calculate_recall_at_k([None, None], 5) == 0.0
-    assert calculate_recall_at_k(ranks, 0) == 0.0
+    assert calculate_mrr(ranks) == round((1 + 1 / 3 + 1 / 5 + 1 / 10) / 5, 4)
+    assert recall_at_5([]) == 0.0 and calculate_mrr([]) == 0.0
 
 
-def test_mrr_metric():
-    # 4 queries: rank 1 (1.0), rank 2 (0.5), rank 4 (0.25), None (0.0)
-    # Sum RR = 1.0 + 0.5 + 0.25 + 0.0 = 1.75
-    # MRR = 1.75 / 4 = 0.4375
-    ranks = [1, 2, 4, None]
-    assert calculate_mrr(ranks) == 0.4375
-
-    # Edge cases
-    assert calculate_mrr([]) == 0.0
-    assert calculate_mrr([None, None]) == 0.0
+def test_bootstrap_ci_is_seeded_and_brackets_the_estimate():
+    ranks = [1, None, 2, 7, 1, None, 3, 1, 30, 4]
+    lo, hi = bootstrap_ci(ranks, recall_at_5)
+    assert bootstrap_ci(ranks, recall_at_5) == [lo, hi]
+    assert 0.0 <= lo <= recall_at_5(ranks) <= hi <= 1.0
+    assert bootstrap_ci([1, 1, 1], recall_at_5) == [1.0, 1.0]
 
 
-def test_latency_percentiles():
-    latencies = [10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0, 100.0]
-    stats = calculate_latency_percentiles(latencies)
-
-    assert stats["mean"] == 55.0
-    assert stats["p50"] == 55.0
-    assert stats["min"] == 10.0
-    assert stats["max"] == 100.0
-    assert stats["p95"] >= 90.0
-
-    # Edge case: empty list
-    empty_stats = calculate_latency_percentiles([])
-    assert empty_stats["mean"] == 0.0
-    assert empty_stats["p50"] == 0.0
+def test_bundle_reports_counts_and_latency():
+    bundle = compute_metrics_bundle([1, 6, None, 2], [10.0, 20.0, 30.0, 40.0])
+    assert (bundle["count"], bundle["hits_at_1"], bundle["hits_at_5"], bundle["hits_at_25"]) == (4, 1, 2, 3)
+    assert bundle["latency_ms"]["p50"] == 25.0
+    assert calculate_latency_percentiles([])["p95"] == 0.0
 
 
-def test_bm25_index():
-    sample_problems = [
-        {
-            "id": "lc-1",
-            "title": "Two Sum",
-            "description": "Given an array of integers nums and an integer target, return indices of two numbers such that they add up to target.",
-            "patterns": ["Array", "Hash Table"],
-            "difficulty": "Easy",
-            "platform": "LeetCode",
-        },
-        {
-            "id": "lc-15",
-            "title": "3Sum",
-            "description": "Given an integer array nums, return all triplets that sum to zero.",
-            "patterns": ["Array", "Two Pointers", "Sorting"],
-            "difficulty": "Medium",
-            "platform": "LeetCode",
-        },
-        {
-            "id": "lc-200",
-            "title": "Number of Islands",
-            "description": "Given an m x n 2D binary grid which represents a map of 1s (land) and 0s (water), return the number of islands.",
-            "patterns": ["DFS", "BFS", "Union Find"],
-            "difficulty": "Medium",
-            "platform": "LeetCode",
-        },
-    ]
+def test_results_table_shows_counts():
+    table = format_results_table({"real | per-problem | bm25": compute_metrics_bundle([1, 2, None], [1.0, 2.0, 3.0])})
+    assert "real | per-problem | bm25" in table
+    assert "2/3 67%" in table
 
-    index = BM25Index(sample_problems)
+
+# ─── BM25 ────────────────────────────────────────────────────────────────────
+
+SAMPLE_PROBLEMS = [
+    {"id": "lc-1", "title": "Two Sum", "patterns": ["Array", "Hash Table"],
+     "description": "Return indices of two numbers in the array that add up to target."},
+    {"id": "lc-15", "title": "3Sum", "patterns": ["Array", "Two Pointers"],
+     "description": "Return all triplets in the array that sum to zero."},
+    {"id": "lc-200", "title": "Number of Islands", "patterns": ["DFS", "BFS"],
+     "description": "Count the islands in a 2D grid of land and water cells."},
+]
+
+
+def test_bm25_ranks_the_matching_problem_first():
+    index = BM25Index(SAMPLE_PROBLEMS)
     assert index.N == 3
-
-    # Query targeting Two Sum
-    res_1 = index.search("find two indices in array that add up to target", patterns=["Hash Table"], top_k=2)
-    assert len(res_1) >= 1
-    assert res_1[0]["problem_id"] == "lc-1"
-
-    # Query targeting Number of Islands
-    res_2 = index.search("count connected components in binary grid with land and water", patterns=["BFS"], top_k=2)
-    assert len(res_2) >= 1
-    assert res_2[0]["problem_id"] == "lc-200"
+    assert index.search("two indices that add up to target", patterns=["Hash Table"])[0]["problem_id"] == "lc-1"
+    assert index.search("count connected land in a grid of water", patterns=["BFS"])[0]["problem_id"] == "lc-200"
 
 
-def test_executive_ascii_table():
-    bundle_a = {
-        "count": 50,
-        "recall_at_1": 0.36,
-        "recall_at_5": 0.58,
-        "recall_at_25": 0.72,
-        "mrr": 0.4594,
-        "latency_ms": {"p50": 0.32, "p95": 0.44, "mean": 0.53},
-    }
-    bundle_b = {
-        "count": 50,
-        "recall_at_1": 0.54,
-        "recall_at_5": 0.90,
-        "recall_at_25": 0.96,
-        "mrr": 0.6915,
-        "latency_ms": {"p50": 16.04, "p95": 22.15, "mean": 50.85},
-    }
+# ─── Runner logic (with a stub retriever, no models) ─────────────────────────
 
-    table = format_executive_ascii_table({
-        "Mode A (BM25)": bundle_a,
-        "Mode B (Semantic)": bundle_b,
-    })
+class StubRetrievers:
+    """Returns a fixed ranking per query text."""
 
-    assert "RETRIEVAL BENCHMARK RESULTS" in table
-    assert "Mode A (BM25)" in table
-    assert "Mode B (Semantic)" in table
-    assert "90.0%" in table
+    def __init__(self, results):
+        self.results = results
+
+    def search(self, mode, query, patterns, top_k):
+        return self.results.get(query, [])[:top_k]
 
 
-if __name__ == "__main__":
-    test_compute_retrieval_rank()
-    test_recall_metrics()
-    test_mrr_metric()
-    test_latency_percentiles()
-    test_bm25_index()
-    test_executive_ascii_table()
-    print("All unit tests in test_eval_suite.py PASSED successfully!")
+def test_evaluate_excludes_problems_missing_from_the_catalog():
+    records = [
+        {"id": "a", "query": "q-a", "patterns": [], "expected": "lc-1", "acceptable": []},
+        {"id": "b", "query": "q-b", "patterns": [], "expected": "lc-2", "acceptable": []},
+        {"id": "c", "query": "q-c", "patterns": [], "expected": None, "acceptable": []},
+        {"id": "d", "query": "q-d", "patterns": [], "expected": "lc-404", "acceptable": []},
+    ]
+    stub = StubRetrievers({"q-a": ["lc-1"], "q-b": ["lc-9", "lc-2"]})
+    res = evaluate(stub, records, "bm25", catalog_ids={"lc-1", "lc-2", "lc-9"}, reps=2)
+    assert res["metrics"]["coverage"] == {"scored": 2, "total": 4}
+    assert [q["rank"] for q in res["queries"]] == [1, 2]
+
+
+def test_lecture_mode_shares_one_ranking_per_lecture():
+    records = [
+        {"id": "L1/p1", "lecture_id": "L1", "problem_index": 1, "query": "second", "patterns": ["B"], "expected": "lc-2", "acceptable": []},
+        {"id": "L1/p0", "lecture_id": "L1", "problem_index": 0, "query": "first", "patterns": ["A"], "expected": "lc-1", "acceptable": []},
+    ]
+    groups = group_by_lecture(records)
+    assert [r["id"] for r in groups["L1"]] == ["L1/p0", "L1/p1"]
+    combined = lecture_query(groups["L1"])
+    assert combined == {"query": "first second", "patterns": ["A", "B"]}
+
+    stub = StubRetrievers({"first second": ["lc-2", "lc-1"]})
+    res = evaluate(stub, records, "bm25", catalog_ids={"lc-1", "lc-2"}, query_mode="lecture", reps=1)
+    assert {q["id"]: q["rank"] for q in res["queries"]} == {"L1/p0": 2, "L1/p1": 1}
+
+
+# ─── Frozen data integrity ───────────────────────────────────────────────────
+
+def test_baseline_catalog_is_a_subset_of_the_full_catalog():
+    full_ids = {p["id"] for p in load_catalog("full")}
+    baseline_ids = {p["id"] for p in load_catalog("baseline")}
+    listed = [line for line in BASELINE_IDS.read_text(encoding="utf-8").splitlines() if line and not line.startswith("#")]
+    assert len(baseline_ids) == len(listed) == 624
+    assert baseline_ids < full_ids
+
+
+def test_label_files_are_well_formed():
+    full_ids = {p["id"] for p in load_catalog("full")}
+    for split, path in SPLIT_FILES.items():
+        for rec in load_split(path):
+            assert rec["split"] == split
+            assert rec["query"].strip()
+            assert rec["expected"] is None or rec["expected"] in full_ids, rec["id"]
+            # `acceptable` is reserved for the same problem on another platform.
+            assert all(a in full_ids and a != rec["expected"] for a in rec["acceptable"]), rec["id"]
+
+
+def test_real_split_has_one_row_per_extracted_problem():
+    keys = [(rec["lecture_id"], rec["problem_index"]) for rec in load_split(SPLIT_FILES["real"])]
+    assert all(isinstance(idx, int) for _, idx in keys)
+    assert len(keys) == len(set(keys))
+
+
+def test_synthetic_answers_exist_in_the_baseline_catalog():
+    baseline_ids = {p["id"] for p in load_catalog("baseline")}
+    assert all(rec["expected"] in baseline_ids for rec in load_split(SPLIT_FILES["synthetic"]))
