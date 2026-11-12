@@ -19,7 +19,8 @@ from db.schema import get_lecture, get_all_problems, upsert_lecture, get_connect
 from pipeline.match_db import (
     find_candidates,
     store_candidates,
-    build_problem_query
+    build_problem_query,
+    clear_lecture_matches
 )
 from pipeline.extract_concepts import get_llm_client, load_prompt
 from pipeline.pipeline_version import compute_pipeline_hash
@@ -324,6 +325,9 @@ def process_identification(
         _, candidates_by_ref = build_candidate_blocks(
             problems_discussed, all_problems, lecture_patterns, top_k=8
         )
+
+    # 1. Clear existing candidate matches for this lecture to prevent stale accumulation
+    clear_lecture_matches(DB_PATH, lecture_id)
 
     # 2. Parse and validate matches against candidates by problem_ref
     validated_matches = parse_matches(matches, problems_discussed, candidates_by_ref)

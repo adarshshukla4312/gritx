@@ -119,7 +119,6 @@ def build_problem_query(problem: dict) -> str:
     return " ".join(parts)
 
 
-
 def find_candidates(
     problem_desc: str,
     problem_patterns: List[str],
@@ -269,3 +268,19 @@ def store_candidates(
 
     conn.commit()
     conn.close()
+
+
+def clear_lecture_matches(db_path: str | Path, lecture_id: str) -> None:
+    """Deletes existing rows from lecture_problem_matches where lecture_id = ?."""
+    conn = get_connection(db_path)
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "DELETE FROM lecture_problem_matches WHERE lecture_id = ?",
+            (lecture_id,),
+        )
+        conn.commit()
+    except sqlite3.Error as e:
+        logger.error(f"Error clearing matches for lecture {lecture_id}: {e}")
+    finally:
+        conn.close()
