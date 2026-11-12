@@ -1,160 +1,111 @@
-# GritX Problem Retrieval Evaluation Suite
+# Retrieval benchmark
 
-A production-grade, recruiter-ready evaluation harness and benchmarking suite for problem candidate retrieval in **GritX**.
+**Question it answers:** given what the pipeline extracted about a lecture problem, does
+retrieval put the correct catalog problem near the top?
 
----
+Every candidate the reasoning model sees in step 3 comes from this retrieval, so if the right
+problem isn't in the top 25, the LLM can't pick it.
 
-## 1. Overview & Objectives
+## Running it
 
-In automated lecture-to-problem alignment, instructors rarely read problem titles verbatim. Instead, they verbally explain problem concepts, describe constraints, or detail algorithmic approaches (e.g., *"rob houses along a street where adjacent security alarms trip"* instead of *"LeetCode 198: House Robber"*).
-
-The GritX evaluation suite benchmarks how effectively candidate retrieval engines discover canonical practice problems across:
-1. **Real lecture transcript extractions** (24 problems across lectures 47–52: Arrays, Bit Manipulation, Modular Arithmetic, GCD, and Prime Numbers).
-2. **Synthetic generalization and stress queries** (50 queries across Two Pointers, Sliding Window, Binary Search, Trees, Graphs, and Dynamic Programming with 25 subtle variant traps).
-3. **Combined multi-domain dataset** (74 total queries).
-
----
-
-## 2. Evaluation Methodology & Search Modes
-
-The evaluation framework benchmarks three distinct candidate retrieval paradigms:
-
-### Mode A: Token BM25 Keyword Search
-- **Architecture**: Inverted index implementing Okapi BM25 ($k_1=1.5, b=0.75$).
-- **Multi-Field Weighting**: Boosted title (3x) and pattern tags (2x) relative to problem descriptions (1x).
-- **Properties**: Sub-millisecond latency; highly sensitive to lexical overlap and exact terminology.
-
-### Mode B: Dense Semantic Vector Search
-- **Architecture**: FastEmbed ONNX Runtime utilizing `BAAI/bge-small-en-v1.5` (384-dimensional normalized vectors).
-- **Indexing**: Persistent SQLite BLOB storage with in-memory vector cache for sub-millisecond cosine dot products.
-- **Properties**: Excels at semantic resonance and concept matching when queries use verbal descriptions without title keywords.
-
-### Mode C: Hybrid Composite Retriever (Production)
-- **Architecture**: Multi-signal scoring combining:
-  $$\text{Score} = 0.85 \times \text{CosineSimilarity} + 0.10 \times \text{TagOverlap} + 0.05 \times \text{TitleResonance}$$
-  where Tag Overlap uses the Szymkiewicz–Simpson overlap coefficient $\frac{|A \cap B|}{\min(|A|, |B|)}$ to prevent penalizing problems with rich tag taxonomies.
-- **Properties**: Balanced accuracy providing production defense-in-depth against vocabulary mismatch.
-
----
-
-## 3. Evaluation Metrics
-
-Calculated cleanly in `evals/metrics.py` without third-party metric library bloat:
-
-- **Recall@K (Hit Rate @ K)**:
-  $$\text{Recall}@K = \frac{1}{|Q|} \sum_{i=1}^{|Q|} \mathbb{I}(\text{rank}_i \le K)$$
-  Evaluated at $K \in \{1, 5, 25\}$.
-- **Mean Reciprocal Rank (MRR)**:
-  $$\text{MRR} = \frac{1}{|Q|} \sum_{i=1}^{|Q|} \frac{1}{\text{rank}_i} \quad (\text{where } \frac{1}{\text{rank}_i} = 0 \text{ if not retrieved})$$
-- **Latency Distribution**: Mean, p50 (median), p95, p99, min, and max in milliseconds.
-
----
-
-## 4. Dataset Splits & Ground-Truth Labeling Rules
-
-Data files located in `evals/data/`:
-- `evals/data/real_labels_24.jsonl`: 24 frozen lecture problem extractions.
-- `evals/data/synthetic_labels.jsonl`: 50 instructor-style verbal problem queries.
-- `evals/data/retrieval_labels.jsonl`: 74 combined queries.
-
-### Ground-Truth Labeling Rules:
-- **`expected`**: Exact canonical problem ID (e.g., `lc-128`, `lc-268`, `lc-56`).
-- **`acceptable`**: Equivalent or close variant problems that satisfy the core learning objective (e.g., LeetCode vs. GeeksforGeeks vs. Striver TUF variants).
-- **`in_catalog`**: Verified against `data/problems.json`.
-- **`variant_trap`**: Flags subtle problem variations designed to test discrimination:
-  - *Linear vs. Circular*: House Robber I (`lc-198`) vs. House Robber II (`lc-213`)
-  - *Can Reach vs. Min Jumps*: Jump Game I (`lc-55`) vs. Jump Game II (`lc-45`)
-  - *Exact Sum vs. Closest Sum*: 3Sum (`lc-15`) vs. 3Sum Closest (`lc-16`)
-  - *Non-Monotonic Subarray*: Subarray Sum Equals K (`lc-560`, negative values require prefix sum hashmap) vs. Maximum Product Subarray (`lc-152`, min/max DP)
-
----
-
-## 5. Catalog Coverage Evolution
-
-Prior to this benchmark suite, catalog coverage was a silent bottleneck:
-
-| Stage | Catalog Problem Count | Real Lecture Problem Coverage | Coverage % |
-| :--- | :---: | :---: | :---: |
-| **Baseline (Before)** | 624 | 11 / 24 | **45.8%** |
-| **Remediated (After)** | 637 | 24 / 24 | **100.0%** |
-
-### Added Canonical Problems (+13 Problems):
-1. `lc-268` (Missing Number)
-2. `lc-240` (Search a 2D Matrix II)
-3. `lc-1010` (Pairs of Songs With Total Durations Divisible by 60)
-4. `lc-974` (Subarray Sums Divisible by K)
-5. `lc-1250` (Check If It Is a Good Array)
-6. `gfg-sieve-of-eratosthenes` (Sieve of Eratosthenes)
-7. `gfg-lcm-and-gcd` (LCM And GCD)
-8. `gfg-sum-of-xor-of-all-pairs` (Sum of XOR of all pairs)
-9. `interviewbit-delete-one` (Delete One to Maximize GCD)
-10. `spoj-pric` (Prime or Not)
-11. `spoj-pfquery` (Prime Factorization Queries)
-12. `spoj-ndiv` (Divisor Sums / Count)
-13. `auto-educational-pigeonhole-subarray-divisibl` (Subarray Divisible by N)
-
----
-
-## 6. Official Benchmark Results
-
-Benchmarked across all 74 queries (100% in-catalog) on an Intel/AMD CPU runtime:
-
-```
-=============================================================================================================================
-                                          RETRIEVAL BENCHMARK RESULTS (ALL QUERIES)                                          
-=============================================================================================================================
-+=======================================+=========+=========+=========+==========+========+==========+==========+===========+
-| Configuration                         | Queries | R@1 (%) | R@5 (%) | R@25 (%) |    MRR | p50 (ms) | p95 (ms) | Mean (ms) |
-+=======================================+=========+=========+=========+==========+========+==========+==========+===========+
-| [REAL] MODE A (BM25 KEYWORD)          |      24 |   75.0% |   95.8% |   100.0% | 0.8261 |     0.61 |     1.73 |      1.79 |
-+---------------------------------------+---------+---------+---------+----------+--------+----------+----------+-----------+
-| [REAL] MODE B (DENSE SEMANTIC)        |      24 |   66.7% |   83.3% |    91.7% | 0.7411 |   717.47 |  1071.24 |    675.59 |
-+---------------------------------------+---------+---------+---------+----------+--------+----------+----------+-----------+
-| [REAL] MODE C (HYBRID COMPOSITE)      |      24 |   70.8% |   83.3% |    91.7% | 0.7566 |   774.48 |  1237.95 |    813.52 |
-+---------------------------------------+---------+---------+---------+----------+--------+----------+----------+-----------+
-| [SYNTHETIC] MODE A (BM25 KEYWORD)     |      50 |   36.0% |   56.0% |    70.0% | 0.4483 |     3.41 |     9.50 |      7.45 |
-+---------------------------------------+---------+---------+---------+----------+--------+----------+----------+-----------+
-| [SYNTHETIC] MODE B (DENSE SEMANTIC)   |      50 |   54.0% |   90.0% |    94.0% | 0.6873 |   295.52 |   504.24 |    342.87 |
-+---------------------------------------+---------+---------+---------+----------+--------+----------+----------+-----------+
-| [SYNTHETIC] MODE C (HYBRID COMPOSITE) |      50 |   46.0% |   80.0% |    96.0% | 0.6113 |   304.56 |   547.01 |    366.67 |
-+---------------------------------------+---------+---------+---------+----------+--------+----------+----------+-----------+
-| [COMBINED] MODE A (BM25 KEYWORD)      |      74 |   48.6% |   68.9% |    79.7% | 0.5708 |     3.20 |    17.78 |      7.72 |
-+---------------------------------------+---------+---------+---------+----------+--------+----------+----------+-----------+
-| [COMBINED] MODE B (DENSE SEMANTIC)    |      74 |   58.1% |   87.8% |    93.2% | 0.7048 |   474.82 |   939.44 |    510.95 |
-+---------------------------------------+---------+---------+---------+----------+--------+----------+----------+-----------+
-| [COMBINED] MODE C (HYBRID COMPOSITE)  |      74 |   54.0% |   81.1% |    94.6% | 0.6584 |    26.35 |  1082.29 |    217.47 |
-+---------------------------------------+---------+---------+---------+----------+--------+----------+----------+-----------+
+```bash
+python evals/eval_runner.py                                   # both catalogs, all splits, all modes
+python evals/eval_runner.py --catalog full --split real --mode bm25 --verbose
+pytest tests/test_eval_suite.py                               # metrics, runner logic, label integrity
 ```
 
-### Key Performance Findings:
-1. **The Semantic Superiority on Verbal Queries**:
-   - On the 50 synthetic queries (where problem titles were intentionally masked from the query text), **Dense Semantic achieved 90.0% Recall@5 vs. 56.0% for BM25** (+34.0% absolute improvement) and **0.6873 MRR vs. 0.4483 MRR** (+53.3% relative improvement).
-2. **Keyword Precision on Concrete Terminology**:
-   - On real lecture queries containing exact domain terminology (e.g., *"GCD"*, *"Kadane"*, *"Sieve"*), **BM25 reached 95.8% Recall@5 and 100.0% Recall@25**, demonstrating the importance of lexical matching when technical jargon is explicit.
-3. **Hybrid Robustness as Production Safeguard**:
-   - The Hybrid Composite matcher achieved **94.6% Recall@25 on the combined set**, demonstrating that blending dense vectors with tag overlap provides the highest safety floor for downstream LLM prompts.
+The first run builds an isolated SQLite database with embeddings for each catalog in
+`evals/.cache/` (about a minute each). Later runs reuse it. The full per-query report is
+written to `evals/reports/latest.json`. Both folders are git-ignored.
 
----
+## What is measured
 
-## 7. CLI Usage & Test Suite
+| Dimension | Options |
+|---|---|
+| **Retrieval mode** | `bm25`: keyword search ([bm25.py](bm25.py)). `dense`: bge-small cosine similarity. `hybrid`: the app's production scorer, 0.85 dense + 0.10 tag overlap + 0.05 title match ([match_db.py](../pipeline/match_db.py)) |
+| **Query mode** (real split) | `per-problem`: one search per extracted problem. `lecture`: one search per lecture with all its problems joined, which is what [identify_problem.py](../pipeline/identify_problem.py) does today |
+| **Catalog** | `baseline`: the 624 problems that existed before this eval ([catalog_baseline_ids.txt](data/catalog_baseline_ids.txt)). `full`: today's `data/problems.json` (634) |
 
-### Running Benchmarks
-```powershell
-# Benchmark all modes across all splits
-python evals/eval_runner.py --split all --mode all
+Every mode searches the same catalog, through the same isolated database, so app data such as
+LLM-added problems can't leak into the results.
 
-# Benchmark only Mode B (Dense Semantic) on synthetic queries
-python evals/eval_runner.py --split synthetic --mode semantic
+**Metrics:** recall@1/5/25 shown as hit counts *and* rates, MRR, a seeded bootstrap 95% interval
+for recall@5, and latency as the median of 3 warm runs per query, with model loading done
+before timing starts.
 
-# Run strict evaluation (disallowing acceptable variants)
-python evals/eval_runner.py --split real --mode bm25 --strict --verbose
-```
+## The data
 
-### Running Unit Tests
-```powershell
-python tests/test_eval_suite.py
-```
-Outputs:
-```text
-All unit tests in test_eval_suite.py PASSED successfully!
-```
+| File | Contents |
+|---|---|
+| [`data/real.jsonl`](data/real.jsonl) | 24 problems the pipeline extracted from lectures 47–52 (arrays, bit manipulation, modular arithmetic, GCD, primes). The query text is copied verbatim from the pipeline output and frozen. |
+| [`data/synthetic.jsonl`](data/synthetic.jsonl) | 50 hand-written, lecture-style descriptions across two pointers, sliding window, binary search, trees, graphs and DP. 25 are *variant traps*: the catalog also contains a close sibling (Jump Game vs Jump Game II). |
+| [`data/catalog_baseline_ids.txt`](data/catalog_baseline_ids.txt) | The 624 problem IDs in the catalog before eval-driven additions. |
+
+### Labeling rules
+1. `expected` is the exact problem taught, including the variant.
+2. `acceptable` may only list **the same problem on another platform**. Sibling variants are
+   never acceptable, otherwise a variant trap can't fail. Scoring is strict by default, and
+   every `acceptable` list is currently empty.
+3. If no catalog entry matches, `expected` is `null` and the problem counts toward coverage,
+   not recall.
+4. Synthetic queries avoid repeating the problem's title phrase. Ordinary vocabulary an
+   instructor would use anyway ("buy", "sell", "ancestor") is fine.
+
+### Catalog additions
+Ten problems were added to `data/problems.json` so real lecture problems have a correct
+answer. Each was checked to exist on its platform, and its description is a plain problem
+statement written from the official one, never from lecture text. Four lecture problems
+still have no verified catalog entry and are reported as uncovered: pigeonhole "subarray
+divisible by N", "delete one element to maximize GCD", range prime-count queries, and
+smallest-prime-factor factorization queries.
+
+### Version and provenance
+**v1, frozen 2026-11-13** (git tag `evals-v1`). All labels were re-derived by Claude under the
+rules above; **no human has checked them.** Four were judgment calls, all decided by Claude
+at the project owner's request and recorded in each row's `judgment_call` field:
+
+| Row | Label | Judgment call |
+|---|---|---|
+| `47-arrays-3/p0` | `lc-268` Missing Number | Lecture uses 1..n, LeetCode 0..n; same problem and methods |
+| `50-maths-modular-arithmetic/p0` | `lc-1010` | Lecture uses a general modulus M, LeetCode fixes 60; same method |
+| `51-maths-gcd/p1` | `gfg-lcm-and-gcd` | Lecture asks only for the LCM, which needs the GCD anyway |
+| `51-maths-gcd/p3` | `lc-1250` Good Array | Stated differently, but both reduce to gcd(all) == 1 |
+
+Never edit v1 after seeing a result. To grow the set, add rows as v2 and re-run every
+configuration on v2, so results always compare like with like.
+
+## Results (strict scoring, full catalog)
+
+Measured 2026-11-12 on an Intel Core 5 210H laptop. Latency was noisy because other work was
+running on the machine, so treat it as indicative only.
+
+| Configuration | n | R@1 | R@5 (95% CI) | R@25 | MRR |
+|---|---|---|---|---|---|
+| real, per-problem, bm25 | 20 | 14 (70%) | 17 (85%, 65–100%) | 20 (100%) | 0.765 |
+| real, per-problem, dense | 20 | 12 (60%) | 17 (85%, 65–100%) | 20 (100%) | 0.727 |
+| real, per-problem, hybrid | 20 | 13 (65%) | 18 (90%, 75–100%) | 20 (100%) | 0.740 |
+| real, lecture, bm25 | 20 | 5 (25%) | 13 (65%, 45–85%) | 19 (95%) | 0.411 |
+| real, lecture, dense | 20 | 5 (25%) | 10 (50%, 30–70%) | 14 (70%) | 0.371 |
+| real, lecture, hybrid | 20 | 6 (30%) | 10 (50%, 30–70%) | 16 (80%) | 0.421 |
+| synthetic, bm25 | 50 | 8 (16%) | 20 (40%, 26–52%) | 31 (62%) | 0.275 |
+| synthetic, dense | 50 | 17 (34%) | 37 (74%, 62–86%) | 46 (92%) | 0.493 |
+| synthetic, hybrid | 50 | 15 (30%) | 33 (66%, 52–78%) | 45 (90%) | 0.442 |
+
+**Catalog coverage of the real split:** baseline 10/24 (42%) → full 20/24 (83%).
+
+### What the numbers support
+- **One search per lecture loses a lot.** With the production hybrid scorer, top-5 hits drop
+  from 18/20 to 10/20 and 4 answers fall out of the top 25 entirely, so the LLM never sees
+  them. The confidence intervals don't overlap. This is the case for querying per problem.
+- **Dense beats keyword search on paraphrased descriptions:** 37/50 vs 20/50 in the top 5,
+  again with non-overlapping intervals.
+- **On real lecture text all three modes are about equal** (17–18 of 20). Lecture extractions
+  reuse textbook wording, so keyword search does well there.
+- **The production hybrid trails plain dense on paraphrases** (33 vs 37 of 50; the intervals
+  overlap, so this isn't conclusive). Its tag and title weights don't seem to help, which
+  makes rank fusion of BM25 and dense the natural next experiment.
+
+### What they don't support
+- Differences of one or two queries on the real split, such as hybrid 18 vs bm25 17. With
+  n = 20, one query is 5 points.
+- Any latency comparison between modes.

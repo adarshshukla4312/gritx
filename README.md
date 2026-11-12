@@ -2,7 +2,7 @@
 
 GritX turns a folder of recorded DSA lectures into a study system. For each video it
 transcribes the audio locally, uses LLMs to extract the problems and techniques the
-instructor covered, matches each one to a catalog of 624 LeetCode/GFG problems, and
+instructor covered, matches each one to a catalog of 634 LeetCode/GFG problems, and
 builds a practice ladder, MCQs and a spaced-repetition review queue.
 
 Transcription and retrieval run on the local machine. Only the extraction and reasoning
@@ -54,13 +54,15 @@ indicative only.
 | What | Result |
 |---|---|
 | CPU worker threads while the iGPU worker runs (same audio) | 4 threads (one per P-core): **24.9 s** · 6: 27.6 s · 10: 30.3 s |
-| Retrieval sanity check ([`evals/retrieval_eval.py`](evals/retrieval_eval.py)) | 7/7 hand-written lecture-style queries return the expected problem in the top 5 of the 624-problem catalog |
+| Retrieval: one search per lecture (current app) vs one per problem, 20 real lecture problems, hybrid | top-5 hit rate **10/20 (50%) → 18/20 (90%)** |
+| Retrieval on 50 paraphrased problem descriptions, top-5 hit rate | keyword (BM25) **20/50 (40%)** · dense **37/50 (74%)** · current hybrid 33/50 (66%) |
 
 Using more threads made it slower: the E-cores hold up OpenMP barrier sync while the iGPU
 worker is busy, so the CPU worker is pinned to the P-core count by default.
 
-The retrieval check is a smoke test, not a benchmark. A labeled evaluation set is on the
-roadmap below.
+Retrieval numbers come from the labeled benchmark in [`evals/`](evals/README.md), scored
+strictly against the 634-problem catalog. The sets are small, so the eval README reports
+95% confidence intervals next to every number.
 
 ## Getting started
 
@@ -130,8 +132,8 @@ db/                  SQLite schema and data access
 prompts/             LLM prompt templates
 frontend/            Vanilla JS single-page app
 rust/gritx-audio/    Silence-aware WAV chunker
-data/problems.json   Curated problem catalog (624 problems)
-evals/               Retrieval quality check
+data/problems.json   Curated problem catalog (634 problems)
+evals/               Labeled retrieval benchmark (see evals/README.md)
 scripts/             Catalog importers, benchmarks, icon generation
 docs/                Original project plan and UI design system
 tests/               pytest suite
@@ -139,9 +141,11 @@ tests/               pytest suite
 
 ## Roadmap and known limitations
 
-- **Evaluation:** build a labeled set of lecture segments mapped to problems, report
-  recall@k and MRR for lexical vs dense vs hybrid retrieval, and measure timestamp error
-  before and after alignment.
+- **Retrieval:** the app still searches once per lecture; the benchmark shows one search
+  per problem is much better. The hybrid scorer also trails plain dense search on
+  paraphrased queries, so rank fusion (BM25 + dense) is the next experiment.
+- **Evaluation:** grow the real split beyond 6 lectures, have a human check the labels,
+  and measure timestamp error before and after alignment.
 - LLM matches are tied to extracted problems by list position. They should be tied by an
   explicit ID.
 - Problems the model suggests that aren't in the catalog are inserted straight into it.
