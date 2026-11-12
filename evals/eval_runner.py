@@ -55,7 +55,9 @@ CACHE_DIR = EVAL_DIR / ".cache"
 REPORTS_DIR = EVAL_DIR / "reports"
 CATALOG_JSON = REPO_ROOT / "data" / "problems.json"
 BASELINE_IDS = DATA_DIR / "catalog_baseline_ids.txt"
-SPLIT_FILES = {"real": DATA_DIR / "real.jsonl", "synthetic": DATA_DIR / "synthetic.jsonl"}
+# real_v2 has the same queries and labels as the frozen v1 (real.jsonl) but only the tags
+# the pipeline actually produces: none per problem, plus the lecture's topics/techniques.
+SPLIT_FILES = {"real": DATA_DIR / "real_v2.jsonl", "synthetic": DATA_DIR / "synthetic.jsonl"}
 MODES = ("bm25", "dense", "hybrid")
 
 logger = logging.getLogger("eval_runner")
@@ -112,7 +114,9 @@ def group_by_lecture(records: Sequence[Dict[str, Any]]) -> "OrderedDict[str, Lis
 
 
 def lecture_query(records: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
-    """One combined query for a lecture, mirroring identify_problem.unified_concept_analysis."""
+    """One combined query for a lecture, mirroring the app before per-problem retrieval."""
+    if records and "lecture_patterns" in records[0]:
+        return {"query": " ".join(r["query"] for r in records), "patterns": list(records[0]["lecture_patterns"])}
     patterns: List[str] = []
     for r in records:
         patterns += [p for p in r["patterns"] if p not in patterns]
