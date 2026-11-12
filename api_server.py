@@ -70,6 +70,14 @@ def on_startup():
     init_db(DB_PATH)
     if PROBLEMS_JSON.exists():
         load_problems_from_json(DB_PATH, PROBLEMS_JSON)
+    # Without embeddings, find_candidates can only use its keyword fallback.
+    try:
+        from pipeline.embedding import sync_problem_embeddings_in_db
+        added = sync_problem_embeddings_in_db(DB_PATH)
+        if added:
+            logger.info(f"Computed embeddings for {added} problems.")
+    except Exception as e:
+        logger.warning(f"Could not build problem embeddings; retrieval will use keyword matching only: {e}")
 
 def _extract_video_sort_key(file_path: Path) -> tuple[int, str]:
     name = file_path.stem

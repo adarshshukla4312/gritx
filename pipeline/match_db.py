@@ -137,6 +137,8 @@ def find_candidates(
             hybrid_candidates.sort(key=lambda x: x["score"], reverse=True)
             return hybrid_candidates[:top_k]
 
+        logger.warning("No problem embeddings found, falling back to lexical scoring...")
+
     except Exception as e:
         logger.warning(f"Dense vector retrieval bypassed ({e}), falling back to lexical scoring...")
 
