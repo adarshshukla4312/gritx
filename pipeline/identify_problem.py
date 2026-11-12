@@ -91,11 +91,36 @@ def auto_insert_discovered_problem(prob_data: dict, db_path: str | Path) -> str 
         conn.close()
 
 
+PER_PROBLEM_TOP_K = 8
+
+# Fields of an extracted problem that must not reach the step-3 prompt:
+# a previous run's answer anchors the model, and generated code only adds tokens.
+_PROMPT_EXCLUDED_FIELDS = {"matched_problem_id"}
+_PROMPT_EXCLUDED_APPROACH_FIELDS = {"codes", "code"}
+
+
+def problems_for_prompt(problems_discussed: list) -> list:
+    """Copies problems_discussed without previous answers or generated code."""
+    cleaned = []
+    for p in problems_discussed:
+        if not isinstance(p, dict):
+            continue
+        q = {k: v for k, v in p.items() if k not in _PROMPT_EXCLUDED_FIELDS}
+        if isinstance(q.get("approaches"), list):
+            q["approaches"] = [
+                {k: v for k, v in a.items() if k not in _PROMPT_EXCLUDED_APPROACH_FIELDS} if isinstance(a, dict) else a
+                for a in q["approaches"]
+            ]
+        cleaned.append(q)
+    return cleaned
+
+
 def build_candidate_blocks(
     problems_discussed: list,
     all_problems: list,
     lecture_patterns: list,
-    top_k: int = 8
+    top_k: int = PER_PROBLEM_TOP_K,
+    db_path: str | Path = DB_PATH,
 ) -> tuple[str, dict[str, list]]:
     """
     Builds per-problem candidate retrieval blocks for unified concept analysis.
@@ -120,15 +145,17 @@ def build_candidate_blocks(
         if not query.strip():
             query = " ".join(str(pat) for pat in lecture_patterns if pat)
 
+        # Only the problem's own tags. The lecture-wide list mixes in every other problem's
+        # topics and measurably hurts retrieval (evals: 15/20 vs 18/20 within the top 8).
         p_patterns = p.get("patterns")
         if p_patterns and isinstance(p_patterns, list):
             patterns_to_use = [str(x) for x in p_patterns if x]
         elif p_patterns and isinstance(p_patterns, str):
             patterns_to_use = [x.strip() for x in p_patterns.split(",") if x.strip()]
         else:
-            patterns_to_use = lecture_patterns
+            patterns_to_use = []
 
-        candidates = find_candidates(query, patterns_to_use, all_problems, top_k=top_k)
+        candidates = find_candidates(query, patterns_to_use, all_problems, top_k=top_k, db_path=db_path)
         candidates_by_ref[ref] = candidates
 
         desc = " ".join((p.get("description") or "").split())
@@ -244,17 +271,17 @@ def unified_concept_analysis(
         if isinstance(p, dict):
             p["ref"] = f"p{i}"
 
-    lecture_patterns = list(set(topics + techniques))
+    lecture_patterns = list(dict.fromkeys(topics + techniques))
     cands_str, candidates_by_ref = build_candidate_blocks(
-        problems_discussed, all_problems, lecture_patterns, top_k=8
+        problems_discussed, all_problems, lecture_patterns, top_k=PER_PROBLEM_TOP_K
     )
-        
+
     ctx_str = course_context if course_context else f"Lecture ID: {lecture_id}"
-    
+
     prompt = prompt_template.replace("{course_context}", ctx_str)\
                             .replace("{topics}", ", ".join(topics) if isinstance(topics, list) else str(topics))\
                             .replace("{techniques}", ", ".join(techniques) if isinstance(techniques, list) else str(techniques))\
-                            .replace("{problems_discussed}", json.dumps(problems_discussed, indent=2))\
+                            .replace("{problems_discussed}", json.dumps(problems_for_prompt(problems_discussed), indent=2))\
                             .replace("{candidates}", cands_str)
 
     logger.info(f"Running unified concept analysis for {lecture_id}...")
@@ -266,27 +293,26 @@ def unified_concept_analysis(
     recovery_buffer = DATA_DIR / "recovery" / f"{lecture_id}_step3_stream.txt"
     messages = [{"role": "user", "content": prompt}]
 
-    try:
-        parsed_result, raw_text = execute_resilient_llm_call(
-            client=client,
-            model=LLM_REASONING_MODEL,
-            messages=messages,
-            temperature=0.3,
-            top_p=LLM_TOP_P,
-            max_tokens=LLM_MAX_TOKENS,
-            stream=True,
-            stream_callback=stream_callback,
-            status_callback=status_callback,
-            non_streaming_timeout=LLM_NON_STREAMING_TIMEOUT,  # 7 minutes
-            save_buffer_path=recovery_buffer,
-            fallback_list_key="concept_ladder"
-        )
-        if isinstance(parsed_result, dict):
-            parsed_result["candidates_by_ref"] = candidates_by_ref
-        return parsed_result
-    except Exception as e:
-        logger.error(f"Unified analysis failed across all resilient strategies for {lecture_id}: {e}")
-        return {"matches": [], "concept_ladder": [], "mcqs": [], "candidates_by_ref": candidates_by_ref}
+    # Let failures propagate: the runner retries the step, and process_identification
+    # must not clear a lecture's existing matches after a call that produced nothing.
+    parsed_result, raw_text = execute_resilient_llm_call(
+        client=client,
+        model=LLM_REASONING_MODEL,
+        messages=messages,
+        temperature=0.3,
+        top_p=LLM_TOP_P,
+        max_tokens=LLM_MAX_TOKENS,
+        stream=True,
+        stream_callback=stream_callback,
+        status_callback=status_callback,
+        non_streaming_timeout=LLM_NON_STREAMING_TIMEOUT,  # 7 minutes
+        save_buffer_path=recovery_buffer,
+        fallback_list_key="concept_ladder"
+    )
+    if not isinstance(parsed_result, dict):
+        raise ValueError(f"Unified analysis for {lecture_id} returned {type(parsed_result).__name__}, expected a JSON object")
+    parsed_result["candidates_by_ref"] = candidates_by_ref
+    return parsed_result
 
 
 def process_identification(
@@ -319,14 +345,10 @@ def process_identification(
     matches = result_data.get("matches", [])
     concept_ladder = result_data.get("concept_ladder", [])
     mcqs = result_data.get("mcqs", [])
-    candidates_by_ref = result_data.get("candidates_by_ref")
-    if candidates_by_ref is None:
-        lecture_patterns = list(set(topics + techniques))
-        _, candidates_by_ref = build_candidate_blocks(
-            problems_discussed, all_problems, lecture_patterns, top_k=8
-        )
+    candidates_by_ref = result_data.get("candidates_by_ref") or {}
 
-    # 1. Clear existing candidate matches for this lecture to prevent stale accumulation
+    # 1. Clear existing candidate matches for this lecture to prevent stale accumulation.
+    # Safe here: unified_concept_analysis raises instead of returning an empty result.
     clear_lecture_matches(DB_PATH, lecture_id)
 
     # 2. Parse and validate matches against candidates by problem_ref
