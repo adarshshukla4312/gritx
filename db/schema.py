@@ -104,8 +104,19 @@ def init_db(db_path: str | Path) -> None:
     conn.close()
 
 
+CATALOG_FIELDS = ("title", "platform", "url", "difficulty", "patterns", "related_variants", "prerequisites", "description")
+
+
 def load_problems_from_json(db_path: str | Path, json_path: str | Path) -> int:
-    """Load problems from problems.json into the database. Returns count of new problems added."""
+    """
+    Syncs the problems table with problems.json. Returns the count of new problems added.
+
+    - New problems are inserted.
+    - Problems whose fields changed are updated, and their embedding is cleared so it
+      gets recomputed from the new text.
+    - Problems removed from problems.json are deleted, except LLM-discovered ones
+      (`auto-*`), which only ever live in the database.
+    """
     json_path = Path(json_path)
     if not json_path.exists():
         return 0
@@ -115,30 +126,47 @@ def load_problems_from_json(db_path: str | Path, json_path: str | Path) -> int:
 
     conn = get_connection(db_path)
     cursor = conn.cursor()
+    existing = {
+        row["id"]: row
+        for row in cursor.execute(f"SELECT id, {', '.join(CATALOG_FIELDS)} FROM problems").fetchall()
+    }
     count = 0
 
     for p in problems:
-        try:
+        values = (
+            p["title"],
+            p.get("platform", "LeetCode"),
+            p.get("url", ""),
+            p.get("difficulty", "Medium"),
+            json.dumps(p.get("patterns", [])),
+            json.dumps(p.get("related_variants", [])),
+            json.dumps(p.get("prerequisites", [])),
+            p.get("description", ""),
+        )
+        old = existing.get(p["id"])
+        if old is None:
             cursor.execute(
-                """INSERT OR IGNORE INTO problems 
-                   (id, title, platform, url, difficulty, patterns, related_variants, prerequisites, description)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    p["id"],
-                    p["title"],
-                    p.get("platform", "LeetCode"),
-                    p.get("url", ""),
-                    p.get("difficulty", "Medium"),
-                    json.dumps(p.get("patterns", [])),
-                    json.dumps(p.get("related_variants", [])),
-                    json.dumps(p.get("prerequisites", [])),
-                    p.get("description", ""),
-                ),
+                f"INSERT INTO problems (id, {', '.join(CATALOG_FIELDS)}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (p["id"], *values),
             )
-            if cursor.rowcount > 0:
-                count += 1
-        except sqlite3.IntegrityError:
-            pass
+            count += 1
+        elif tuple(old[f] for f in CATALOG_FIELDS) != values:
+            cursor.execute(
+                f"UPDATE problems SET {', '.join(f'{f} = ?' for f in CATALOG_FIELDS)}, embedding = NULL WHERE id = ?",
+                (*values, p["id"]),
+            )
+
+    catalog_ids = {p["id"] for p in problems}
+    referenced = {
+        row[0] for row in cursor.execute(
+            "SELECT problem_id FROM lecture_problem_matches UNION SELECT problem_id FROM attempts"
+        ).fetchall()
+    }
+    removed = [
+        pid for pid in existing
+        if pid not in catalog_ids and not pid.startswith("auto-") and pid not in referenced
+    ]
+    cursor.executemany("DELETE FROM problems WHERE id = ?", [(pid,) for pid in removed])
 
     conn.commit()
     conn.close()
