@@ -149,13 +149,13 @@ const PracticePage = {
 
                 <div class="practice-hub-right">
                     <div class="hub-metrics-group">
-                        <button type="button" class="btn-ghost btn-sm flex-row gap-sm" data-action="open-framework-modal" title="Open complete Problem-Solving Framework Guide" style="color: var(--color-accent-green); border-color: rgba(17,255,153,0.3); background: rgba(17,255,153,0.06);">
+                        <button type="button" class="btn-ghost btn-crispy btn-sm flex-row gap-sm" data-action="open-framework-modal" title="Open complete Problem-Solving Framework Guide" style="color: var(--color-accent-green); border-color: rgba(17,255,153,0.3); background: rgba(17,255,153,0.06);">
                             ${Icons.svg('clipboard-check', {class: 'icon-xs'})} Framework Checklist
                         </button>
-                        <span class="status-pill" style="color: #60a5fa; border-color: rgba(96,165,250,0.3); background: rgba(96,165,250,0.06);" title="Pre-Practice Flashcards">${Icons.svg('brain', {class: 'icon-xs'})} ${flashcardCount} Flashcards</span>
-                        ${mcqCount ? `<span class="status-pill extracted" title="MCQ Questions">${Icons.svg('help-circle', {class: 'icon-xs'})} ${mcqCount} MCQs</span>` : ''}
-                        ${ladderCount ? `<span class="status-pill" style="color: var(--color-accent-yellow); border-color: rgba(255,197,61,0.3); background: rgba(255,197,61,0.05);" title="Concept Steps">${Icons.svg('layers', {class: 'icon-xs'})} ${ladderCount} Steps</span>` : ''}
-                        ${problemCount ? `<span class="status-pill completed" title="Problems Discussed">${Icons.svg('code-2', {class: 'icon-xs'})} ${problemCount} Problems</span>` : ''}
+                        <span class="status-pill" style="color: #60a5fa; border-color: rgba(96,165,250,0.3); background: rgba(96,165,250,0.06); font-family: var(--font-mono, monospace); font-variant-numeric: tabular-nums;" title="Pre-Practice Flashcards">${Icons.svg('brain', {class: 'icon-xs'})} ${flashcardCount} Flashcards</span>
+                        ${mcqCount ? `<span class="status-pill extracted" style="font-family: var(--font-mono, monospace); font-variant-numeric: tabular-nums;" title="MCQ Questions">${Icons.svg('help-circle', {class: 'icon-xs'})} ${mcqCount} MCQs</span>` : ''}
+                        ${ladderCount ? `<span class="status-pill" style="color: var(--color-accent-yellow); border-color: rgba(255,197,61,0.3); background: rgba(255,197,61,0.05); font-family: var(--font-mono, monospace); font-variant-numeric: tabular-nums;" title="Concept Steps">${Icons.svg('layers', {class: 'icon-xs'})} ${ladderCount} Steps</span>` : ''}
+                        ${problemCount ? `<span class="status-pill completed" style="font-family: var(--font-mono, monospace); font-variant-numeric: tabular-nums;" title="Problems Discussed">${Icons.svg('code-2', {class: 'icon-xs'})} ${problemCount} Problems</span>` : ''}
                     </div>
                 </div>
             </div>
@@ -1061,7 +1061,7 @@ const PracticePage = {
             <div class="mcq-score-banner">
                 <div class="flex-row gap-sm" style="align-items: center;">
                     ${Icons.svg('help-circle', {class: 'icon-sm', style: 'color: var(--color-accent-blue);'})}
-                    <span><strong>${mcqs.length} Questions</strong> across 2 Mastery Levels</span>
+                    <span><strong style="font-family: var(--font-mono, monospace); font-variant-numeric: tabular-nums;">${mcqs.length} Questions</strong> across 2 Mastery Levels</span>
                 </div>
                 <div class="caption">Click any option to test your understanding</div>
             </div>
@@ -1144,10 +1144,10 @@ const PracticePage = {
                                         ${Components.difficultyBadge(diff)}
                                     </div>
                                     <div class="flex-row gap-xs">
-                                        <button class="btn-ghost btn-sm flex-row gap-sm" data-action="toggle-problem-checklist" data-problem-id="${Utils.escapeHtml(probId)}" title="Open Problem Solving Methodology Checklist">
+                                        <button class="btn-ghost btn-crispy btn-sm flex-row gap-sm" data-action="toggle-problem-checklist" data-problem-id="${Utils.escapeHtml(probId)}" title="Open Problem Solving Methodology Checklist">
                                             ${Icons.svg('clipboard-check', {class: 'icon-xs'})} Checklist
                                         </button>
-                                        <button class="btn-ghost btn-sm flex-row gap-sm" data-action="log-attempt" data-problem="${Utils.escapeHtml(probId)}">
+                                        <button class="btn-ghost btn-crispy btn-sm flex-row gap-sm" data-action="log-attempt" data-problem="${Utils.escapeHtml(probId)}">
                                             ${Icons.svg('bar-chart-2', {class: 'icon-sm'})} Log
                                         </button>
                                     </div>
