@@ -75,6 +75,51 @@ def compute_title_resonance(cand_title: str, query_text: str) -> float:
     return 0.0
 
 
+def build_problem_query(problem: dict) -> str:
+    """
+    Builds a retrieval search query for a single extracted problem.
+    Extracts description, approach, and from each approach dict in approaches:
+    name and steps. Space-joined string. Handles missing/empty fields cleanly.
+    """
+    if not problem or not isinstance(problem, dict):
+        return ""
+
+    parts: List[str] = []
+
+    desc = problem.get("description")
+    if desc is not None:
+        s = str(desc).strip()
+        if s:
+            parts.append(s)
+
+    approach = problem.get("approach")
+    if approach is not None:
+        s = str(approach).strip()
+        if s:
+            parts.append(s)
+
+    approaches = problem.get("approaches")
+    if isinstance(approaches, list):
+        for appr in approaches:
+            if not isinstance(appr, dict):
+                continue
+            name = appr.get("name")
+            if name is not None:
+                s = str(name).strip()
+                if s:
+                    parts.append(s)
+            steps = appr.get("steps")
+            if isinstance(steps, list):
+                for step in steps:
+                    if step is not None:
+                        s = str(step).strip()
+                        if s:
+                            parts.append(s)
+
+    return " ".join(parts)
+
+
+
 def find_candidates(
     problem_desc: str,
     problem_patterns: List[str],

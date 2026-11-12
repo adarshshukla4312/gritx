@@ -19,6 +19,11 @@
   </problems_discussed_in_lecture>
 
   <candidate_database_problems>
+    <!-- Candidates are retrieved and grouped per problem block:
+         Problem p0: <first ~200 chars of description>
+           1. [LeetCode] lc-137 — Single Number II (Medium) | Patterns: ...
+         Problem p1: ...
+    -->
 {candidates}
   </candidate_database_problems>
 </input_payloads>

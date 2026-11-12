@@ -16,7 +16,7 @@ from config import (
     BASE_DIR
 )
 from db.schema import get_lecture, get_all_problems, upsert_lecture, get_connection
-from pipeline.match_db import find_candidates, store_candidates
+from pipeline.match_db import find_candidates, store_candidates, build_problem_query
 from pipeline.extract_concepts import get_llm_client, load_prompt
 from pipeline.pipeline_version import compute_pipeline_hash
 
@@ -86,6 +86,74 @@ def auto_insert_discovered_problem(prob_data: dict, db_path: str | Path) -> str 
         conn.close()
 
 
+def build_candidate_blocks(
+    problems_discussed: list,
+    all_problems: list,
+    lecture_patterns: list,
+    top_k: int = 8
+) -> tuple[str, dict[str, list]]:
+    """
+    Builds per-problem candidate retrieval blocks for unified concept analysis.
+    Assigns ref p{i} to each problem dict in problems_discussed (p["ref"] = f"p{i}").
+    Builds query with build_problem_query(p) (falls back to lecture topics/patterns if empty).
+    Uses problem's own patterns if present, else lecture_patterns.
+    Calls find_candidates(query, p_patterns, all_problems, top_k=top_k).
+    Formats candidate string with one block per problem.
+    Returns (cands_str, candidates_by_ref) where candidates_by_ref maps ref to candidate list.
+    """
+    candidates_by_ref: dict[str, list] = {}
+    block_strings: list[str] = []
+
+    for i, p in enumerate(problems_discussed):
+        if not isinstance(p, dict):
+            continue
+
+        ref = f"p{i}"
+        p["ref"] = ref
+
+        query = build_problem_query(p)
+        if not query.strip():
+            query = " ".join(str(pat) for pat in lecture_patterns if pat)
+
+        p_patterns = p.get("patterns")
+        if p_patterns and isinstance(p_patterns, list):
+            patterns_to_use = [str(x) for x in p_patterns if x]
+        elif p_patterns and isinstance(p_patterns, str):
+            patterns_to_use = [x.strip() for x in p_patterns.split(",") if x.strip()]
+        else:
+            patterns_to_use = lecture_patterns
+
+        candidates = find_candidates(query, patterns_to_use, all_problems, top_k=top_k)
+        candidates_by_ref[ref] = candidates
+
+        desc = " ".join((p.get("description") or "").split())
+        short_desc = desc[:200].strip()
+        header = f"Problem {ref}: {short_desc}" if short_desc else f"Problem {ref}:"
+
+        cand_lines = [header]
+        for idx, c in enumerate(candidates, 1):
+            platform = c.get("platform", "LeetCode")
+            diff = c.get("difficulty", "")
+            diff_str = f" ({diff})" if diff else ""
+            c_pats = c.get("patterns", [])
+            if isinstance(c_pats, list):
+                pats_str = ", ".join(str(x) for x in c_pats if x)
+            elif isinstance(c_pats, str):
+                pats_str = c_pats
+            else:
+                pats_str = ""
+            pat_suffix = f" | Patterns: {pats_str}" if pats_str else ""
+            cand_lines.append(
+                f"  {idx}. [{platform}] {c.get('problem_id', '')} — {c.get('title', '')}{diff_str}{pat_suffix}"
+            )
+
+        block_strings.append("\n".join(cand_lines))
+
+    cands_str = "\n\n".join(block_strings)
+    return cands_str, candidates_by_ref
+
+
+
 def unified_concept_analysis(
     lecture_id: str,
     problems_discussed: list[dict],
@@ -100,30 +168,15 @@ def unified_concept_analysis(
     client = OpenAI(base_url=LLM_BASE_URL, api_key=LLM_REASONING_API_KEY)
     prompt_template = load_prompt("concept_building.txt")
     
-    # Rank candidates by similarity score (tag + text overlap)
+    # Assign refs p0, p1, ... to problems_discussed and build per-problem candidate blocks
+    for i, p in enumerate(problems_discussed):
+        if isinstance(p, dict):
+            p["ref"] = f"p{i}"
+
     lecture_patterns = list(set(topics + techniques))
-    combined_desc = ""
-    for p in problems_discussed:
-        if not isinstance(p, dict):
-            continue
-        combined_desc += p.get("description", "") + " "
-        combined_desc += p.get("approach", "") + " "
-        # Extract from structured approaches[] if present
-        for appr in p.get("approaches", []):
-            if isinstance(appr, dict):
-                combined_desc += appr.get("name", "") + " "
-                combined_desc += " ".join(appr.get("steps", [])) + " "
-    if not combined_desc.strip():
-        combined_desc = " ".join(topics + techniques)
-        
-    ranked_candidates = find_candidates(combined_desc, lecture_patterns, all_problems, top_k=25)
-    
-    cands_str = ""
-    for idx, p in enumerate(ranked_candidates, 1):
-        platform = p.get("platform", "LeetCode")
-        diff = p.get("difficulty", "")
-        cands_str += f"{idx}. [{platform}] {p['problem_id']} — {p['title']} ({diff})\n"
-        cands_str += f"   Patterns: {', '.join(p.get('patterns', []))}\n"
+    cands_str, candidates_by_ref = build_candidate_blocks(
+        problems_discussed, all_problems, lecture_patterns, top_k=8
+    )
         
     ctx_str = course_context if course_context else f"Lecture ID: {lecture_id}"
     
@@ -157,10 +210,13 @@ def unified_concept_analysis(
             save_buffer_path=recovery_buffer,
             fallback_list_key="concept_ladder"
         )
+        if isinstance(parsed_result, dict):
+            parsed_result["candidates_by_ref"] = candidates_by_ref
         return parsed_result
     except Exception as e:
         logger.error(f"Unified analysis failed across all resilient strategies for {lecture_id}: {e}")
-        return {"matches": [], "concept_ladder": [], "mcqs": []}
+        return {"matches": [], "concept_ladder": [], "mcqs": [], "candidates_by_ref": candidates_by_ref}
+
 
 
 def process_identification(
