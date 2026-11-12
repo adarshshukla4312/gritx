@@ -164,3 +164,13 @@ def test_real_split_has_one_row_per_extracted_problem():
 def test_synthetic_answers_exist_in_the_baseline_catalog():
     baseline_ids = {p["id"] for p in load_catalog("baseline")}
     assert all(rec["expected"] in baseline_ids for rec in load_split(SPLIT_FILES["synthetic"]))
+
+
+def test_real_v2_only_changes_tags_from_frozen_v1():
+    v1 = {r["id"]: r for r in load_split(SPLIT_FILES["real"].with_name("real.jsonl"))}
+    v2 = {r["id"]: r for r in load_split(SPLIT_FILES["real"])}
+    assert v1.keys() == v2.keys()
+    for rid, new in v2.items():
+        old = v1[rid]
+        assert (new["query"], new["expected"], new["acceptable"]) == (old["query"], old["expected"], old["acceptable"])
+        assert new["patterns"] == []  # the pipeline extracts no per-problem tags

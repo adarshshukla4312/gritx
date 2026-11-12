@@ -393,3 +393,95 @@ def test_clear_lecture_matches_stale_cleanup(tmp_path):
     assert len(rows_other_after) == 1
     assert rows_other_after[0]["problem_id"] == "lc-other-1"
     conn.close()
+
+
+# ─── 5. Review fixes ──────────────────────────────────────────────────────────
+
+def test_candidate_search_does_not_borrow_lecture_tags():
+    """Lecture-wide tags mix in other problems' topics, so a problem without tags searches untagged."""
+    captured = []
+
+    def mock_find(query, patterns, all_problems, top_k=8, **kwargs):
+        captured.append(patterns)
+        return []
+
+    with patch("pipeline.identify_problem.find_candidates", side_effect=mock_find):
+        build_candidate_blocks(
+            problems_discussed=[{"description": "a"}, {"description": "b", "patterns": ["Bits"]}],
+            all_problems=[],
+            lecture_patterns=["Matrix", "Intervals"],
+        )
+    assert captured == [[], ["Bits"]]
+
+
+def test_problems_for_prompt_strips_previous_answers_and_code():
+    from pipeline.identify_problem import problems_for_prompt
+
+    stored = [{
+        "description": "d", "matched_problem_id": "lc-1",
+        "approaches": [{"name": "n", "steps": ["s"], "codes": {"java": "x"}, "code": "y"}],
+    }]
+    cleaned = problems_for_prompt(stored)
+    assert "matched_problem_id" not in cleaned[0]
+    assert cleaned[0]["approaches"] == [{"name": "n", "steps": ["s"]}]
+    # The stored record itself is untouched.
+    assert stored[0]["matched_problem_id"] == "lc-1" and "codes" in stored[0]["approaches"][0]
+
+
+def test_failed_llm_call_keeps_existing_matches(tmp_path):
+    import pytest
+    import pipeline.identify_problem as ip
+    from db.schema import upsert_lecture
+
+    db_file = tmp_path / "fail.db"
+    init_db(db_file)
+    upsert_lecture(db_file, {
+        "id": "lec", "title": "t", "filename": "", "video_path": "", "transcript_path": "",
+        "topics": [], "techniques": [], "difficulty": "", "key_moments": [],
+        "problems_discussed": [{"description": "d"}], "concept_ladder": [], "mcqs": [],
+        "pipeline_hash": "", "status": "extracted", "processed_at": None,
+    })
+    conn = get_connection(db_file)
+    conn.execute("INSERT INTO problems (id, title) VALUES ('lc-good', 'Good')")
+    conn.commit()
+    conn.close()
+    store_candidates("lec", "d", [{"problem_id": "lc-good", "score": 0.9}], db_file)
+
+    with patch.object(ip, "DB_PATH", db_file), \
+         patch.object(ip, "unified_concept_analysis", side_effect=RuntimeError("LLM down")):
+        with pytest.raises(RuntimeError):
+            ip.process_identification("lec")
+
+    conn = get_connection(db_file)
+    rows = conn.execute("SELECT problem_id FROM lecture_problem_matches WHERE lecture_id = 'lec'").fetchall()
+    conn.close()
+    assert [r["problem_id"] for r in rows] == ["lc-good"]
+
+
+def test_catalog_sync_updates_and_removes_entries(tmp_path):
+    import json
+    from db.schema import load_problems_from_json
+
+    db_file = tmp_path / "sync.db"
+    init_db(db_file)
+
+    def write(problems):
+        path = tmp_path / "problems.json"
+        path.write_text(json.dumps(problems), encoding="utf-8")
+        return path
+
+    base = [{"id": "lc-1", "title": "A", "description": "old"}, {"id": "lc-2", "title": "B"}]
+    assert load_problems_from_json(db_file, write(base)) == 2
+    conn = get_connection(db_file)
+    conn.execute("UPDATE problems SET embedding = x'00' WHERE id = 'lc-1'")
+    conn.execute("INSERT INTO problems (id, title) VALUES ('auto-x', 'LLM-added')")
+    conn.commit()
+    conn.close()
+
+    assert load_problems_from_json(db_file, write([{"id": "lc-1", "title": "A", "description": "new"}])) == 0
+    conn = get_connection(db_file)
+    rows = {r["id"]: r for r in conn.execute("SELECT id, description, embedding FROM problems").fetchall()}
+    conn.close()
+    assert set(rows) == {"lc-1", "auto-x"}          # lc-2 removed, auto-* kept
+    assert rows["lc-1"]["description"] == "new"
+    assert rows["lc-1"]["embedding"] is None          # recomputed from the new text
