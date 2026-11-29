@@ -404,7 +404,11 @@ def api_open_video(lecture_id: str, req: OpenVideoRequest = OpenVideoRequest()):
 
 @app.get("/api/problems")
 def api_get_problems():
-    return get_all_problems(DB_PATH)
+    problems = get_all_problems(DB_PATH)
+    return [
+        {k: v for k, v in p.items() if not isinstance(v, (bytes, bytearray))}
+        for p in problems
+    ]
 
 @app.get("/api/problems/solved")
 def api_get_solved_problems():
