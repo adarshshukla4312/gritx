@@ -6,7 +6,7 @@ const DashboardPage = {
         
         container.innerHTML = `
             <div class="dashboard-page">
-                ${Components.heroBanner('Revision Dashboard', `Track your SuperMemo SM-2 review schedules, retention velocity, and algorithmic pattern mastery across all DSA course modules. Today is ${todayStr}.`, 'Spaced Repetition Analytics')}
+                ${Components.pageHeader('Revision Dashboard', `Track SuperMemo SM-2 review schedules and pattern mastery · ${todayStr}`)}
                 
                 <div class="grid-5 gap-md stagger-in" id="dashboardOverallStats" style="margin-bottom: 2rem;">
                     ${Components.skeletonCard()}
@@ -16,14 +16,14 @@ const DashboardPage = {
                     ${Components.skeletonCard()}
                 </div>
                 
-                <hr style="margin: 2rem 0; border: none; border-top: 1px solid var(--color-hairline);" />
+                <hr style="margin: 2rem 0; border: none; border-top: 1px solid var(--hairline);" />
                 
                 ${Components.sectionHeader('Revision Due Today', '', 'repeat')}
                 <div id="revisionDueContainer" style="margin-bottom: 2rem;">
                     ${Components.skeletonCard()}
                 </div>
                 
-                <hr style="margin: 2rem 0; border: none; border-top: 1px solid var(--color-hairline);" />
+                <hr style="margin: 2rem 0; border: none; border-top: 1px solid var(--hairline);" />
                 
                 ${Components.sectionHeader('Revision Stats', '', 'trending-up')}
                 <div class="grid-3 gap-md" id="revisionStatsContainer" style="margin-bottom: 2rem;">
@@ -32,7 +32,7 @@ const DashboardPage = {
                     ${Components.skeletonCard()}
                 </div>
                 
-                <hr style="margin: 2rem 0; border: none; border-top: 1px solid var(--color-hairline);" />
+                <hr style="margin: 2rem 0; border: none; border-top: 1px solid var(--hairline);" />
                 
                 ${Components.sectionHeader('Recent Activity', '', 'bar-chart-2')}
                 <div id="recentActivityContainer" class="flex-col gap-sm" style="margin-bottom: 2rem;">
@@ -41,7 +41,7 @@ const DashboardPage = {
                     ${Components.skeleton('100%', '48px')}
                 </div>
                 
-                <hr style="margin: 2rem 0; border: none; border-top: 1px solid var(--color-hairline);" />
+                <hr style="margin: 2rem 0; border: none; border-top: 1px solid var(--hairline);" />
                 
                 ${Components.sectionHeader('Pattern Coverage', '', 'map')}
                 <div class="glass-card" style="padding: 0; overflow-x: auto;">
@@ -49,8 +49,8 @@ const DashboardPage = {
                         <thead>
                             <tr>
                                 <th>Pattern</th>
-                                <th style="text-align: center;">Solved</th>
-                                <th style="text-align: center;">Total</th>
+                                <th class="num">Solved</th>
+                                <th class="num">Total</th>
                                 <th>Coverage</th>
                             </tr>
                         </thead>
@@ -111,12 +111,14 @@ const DashboardPage = {
         const totalAttempts = stats.total_attempts || 0;
         const accuracy = Math.round(stats.accuracy ?? stats.solve_rate ?? 0);
 
+        const solvedPct = totalProblems > 0 ? Math.round((solved / totalProblems) * 100) : 0;
+
         container.innerHTML = `
-            ${Components.statCard(`${processed}/${totalLectures}`, 'Processed', '#/library')}
-            ${Components.statCard(totalProblems, 'Problem Database', '#/problems')}
-            ${Components.statCard(solved, 'Solved', '#/practice')}
-            ${Components.statCard(totalAttempts, 'Attempts', '#/dashboard')}
-            ${Components.statCard(`${accuracy}%`, 'Accuracy', '#/dashboard')}
+            ${Components.statCard(`${processed}/${totalLectures}`, 'Processed', '#/library', `${Math.max(0, totalLectures - processed)} remaining`)}
+            ${Components.statCard(totalProblems, 'Problem Database', '#/problems', 'Across all patterns')}
+            ${Components.statCard(solved, 'Solved', '#/practice', `${solvedPct}% of database`)}
+            ${Components.statCard(totalAttempts, 'Attempts', '#/dashboard', 'Logged practice runs')}
+            ${Components.statCard(`${accuracy}%`, 'Accuracy', '#/dashboard', `${solved} solved / ${totalAttempts} runs`)}
         `;
     },
 
@@ -126,8 +128,8 @@ const DashboardPage = {
 
         if (!dueReviews || dueReviews.length === 0) {
             container.innerHTML = Components.emptyState(
-                Icons.svg('party-popper', {style: 'width: 48px; height: 48px;'}),
-                'All caught up! No patterns due for review today.',
+                Icons.svg('party-popper', {class: 'icon-xl'}),
+                'No patterns due for review today',
                 'Practice Sheets',
                 '#/practice'
             );
@@ -142,10 +144,15 @@ const DashboardPage = {
         const container = this.container.querySelector('#revisionStatsContainer');
         if (!container) return;
 
+        const tracked = revStats.total_patterns || 0;
+        const due = revStats.due_today || 0;
+        const mastered = revStats.mastered || 0;
+        const masteredPct = tracked > 0 ? Math.round((mastered / tracked) * 100) : 0;
+
         container.innerHTML = `
-            ${Components.statCard(revStats.total_patterns || 0, 'Tracked Patterns')}
-            ${Components.statCard(revStats.due_today || 0, 'Due Today')}
-            ${Components.statCard(revStats.mastered || 0, 'Mastered (>21d)')}
+            ${Components.statCard(tracked, 'Tracked Patterns', '', 'SM-2 active')}
+            ${Components.statCard(due, 'Due Today', '', tracked > 0 ? `${Math.round((due / tracked) * 100)}% of tracked` : 'Queue clear')}
+            ${Components.statCard(mastered, 'Mastered (>21d)', '', `${masteredPct}% retention`)}
         `;
     },
 
@@ -155,8 +162,8 @@ const DashboardPage = {
 
         if (!attempts || attempts.length === 0) {
             container.innerHTML = Components.emptyState(
-                Icons.svg('trending-up', {style: 'width: 48px; height: 48px;'}),
-                'No attempts logged yet. Start practicing!',
+                Icons.svg('trending-up', {class: 'icon-xl'}),
+                'No attempts logged yet',
                 'Practice Sheets',
                 '#/practice'
             );
@@ -185,6 +192,8 @@ const DashboardPage = {
             ? solvedIds.solved_ids 
             : (Array.isArray(solvedIds) ? solvedIds : []);
         const solvedSet = new Set(rawSolved);
+        const patternCounts = new Map();
+        const patternSolved = new Map();
 
         problems.forEach(p => {
             let patterns = p.patterns || [];

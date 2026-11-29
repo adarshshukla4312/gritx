@@ -1,11 +1,11 @@
 window.HomePage = {
     async render(container) {
         this.container = container;
-        
-        // Initial Loading state
+        const header = Components.pageHeader('GritX', 'Turn offline DSA lecture videos into indexed problem breakdowns, practice sheets, and SM-2 spaced repetition reviews.');
+
         container.innerHTML = `
-            ${Components.heroBanner('GritX', 'An AI-powered pipeline that transforms raw DSA lecture videos into a structured problem database, complete with spaced repetition review and auto-generated practice sheets.', 'System Active')}
-            <div class="grid-4 gap-md stagger-in" style="margin: 2rem 0;">
+            ${header}
+            <div class="grid-4 gap-md stagger-in" style="margin: 1.5rem 0;">
                 ${Components.skeletonCard()}
                 ${Components.skeletonCard()}
                 ${Components.skeletonCard()}
@@ -30,14 +30,20 @@ window.HomePage = {
     },
 
     renderContent(stats) {
+        const totalLectures = stats.total_lectures || 0;
+        const processed = stats.processed_count ?? stats.identified_lectures ?? 0;
+        const totalProblems = stats.total_problems || 0;
+        const solved = stats.solved_count ?? stats.solved_problems ?? 0;
+        const solvedPct = totalProblems > 0 ? Math.round((solved / totalProblems) * 100) : 0;
+
         const html = `
-            ${Components.heroBanner('GritX', 'An AI-powered pipeline that transforms raw DSA lecture videos into a structured problem database, complete with spaced repetition review and auto-generated practice sheets.', 'System Active')}
+            ${Components.pageHeader('GritX', 'Turn offline DSA lecture videos into indexed problem breakdowns, practice sheets, and SM-2 spaced repetition reviews.')}
             
-            <div class="grid-4 gap-md stagger-in" style="margin: 2rem 0;">
-                ${Components.statCard(stats.total_lectures || 0, 'Total Lectures', '#/library')}
-                ${Components.statCard(stats.total_problems || 0, 'Problem Database', '#/problems')}
-                ${Components.statCard(stats.solved_count ?? stats.solved_problems ?? 0, 'Problems Solved', '#/practice')}
-                ${Components.statCard(stats.processed_count ?? stats.identified_lectures ?? 0, 'Identified Lectures', '#/library')}
+            <div class="grid-4 gap-md stagger-in" style="margin: 1.5rem 0;">
+                ${Components.statCard(totalLectures, 'Total Lectures', '#/library', `${processed} processed`)}
+                ${Components.statCard(totalProblems, 'Problem Database', '#/problems', 'Indexed across patterns')}
+                ${Components.statCard(solved, 'Problems Solved', '#/practice', `${solvedPct}% of database`)}
+                ${Components.statCard(processed, 'Identified Lectures', '#/library', `${Math.max(0, totalLectures - processed)} pending`)}
             </div>
 
             ${Components.sectionHeader('Workflow Architecture', '', 'layers')}
@@ -45,30 +51,30 @@ window.HomePage = {
             <div class="grid-4 gap-md stagger-in" style="margin-bottom: 2rem;">
                 <a href="#/library" style="text-decoration: none; color: inherit; display: block;">
                     ${Components.glassCard(`
-                        ${Icons.svg('refresh-cw', {class: 'icon-lg', style: 'margin-bottom: 12px; color: var(--color-accent-blue);'})}
+                        ${Icons.svg('refresh-cw', {class: 'icon-lg', style: 'margin-bottom: 12px; color: var(--text-muted);'})}
                         <h3 class="heading-sm" style="margin-bottom: 8px;">1. Scan & Process</h3>
-                        <p class="body-sm" style="color: var(--color-charcoal);">Automatically index lecture folders, extract audio, and transcribe using Whisper.</p>
+                        <p class="body-sm">Index lecture folders, extract audio, and transcribe locally with Whisper</p>
                     `)}
                 </a>
                 <a href="#/problems" style="text-decoration: none; color: inherit; display: block;">
                     ${Components.glassCard(`
-                        ${Icons.svg('code-2', {class: 'icon-lg', style: 'margin-bottom: 12px; color: var(--color-accent-green);'})}
+                        ${Icons.svg('code-2', {class: 'icon-lg', style: 'margin-bottom: 12px; color: var(--text-muted);'})}
                         <h3 class="heading-sm" style="margin-bottom: 8px;">2. Identified Code</h3>
-                        <p class="body-sm" style="color: var(--color-charcoal);">LLMs identify coding problems, core tricks, and extract code from transcriptions.</p>
+                        <p class="body-sm">Extract coding problems, core insights, and solutions from transcripts</p>
                     `)}
                 </a>
                 <a href="#/practice" style="text-decoration: none; color: inherit; display: block;">
                     ${Components.glassCard(`
-                        ${Icons.svg('file-check-2', {class: 'icon-lg', style: 'margin-bottom: 12px; color: var(--color-accent-red);'})}
+                        ${Icons.svg('file-check-2', {class: 'icon-lg', style: 'margin-bottom: 12px; color: var(--text-muted);'})}
                         <h3 class="heading-sm" style="margin-bottom: 8px;">3. Practice Sheets</h3>
-                        <p class="body-sm" style="color: var(--color-charcoal);">Generates interactive multiple-choice questions and conceptual ladder steps.</p>
+                        <p class="body-sm">Review flashcards, multiple-choice quizzes, and concept ladders</p>
                     `)}
                 </a>
                 <a href="#/dashboard" style="text-decoration: none; color: inherit; display: block;">
                     ${Components.glassCard(`
-                        ${Icons.svg('repeat', {class: 'icon-lg', style: 'margin-bottom: 12px; color: var(--color-accent-orange);'})}
+                        ${Icons.svg('repeat', {class: 'icon-lg', style: 'margin-bottom: 12px; color: var(--text-muted);'})}
                         <h3 class="heading-sm" style="margin-bottom: 8px;">4. SM-2 Spaced Review</h3>
-                        <p class="body-sm" style="color: var(--color-charcoal);">Review problem patterns on an optimized schedule to maximize retention.</p>
+                        <p class="body-sm">Schedule pattern reviews on an interval curve for retention</p>
                     `)}
                 </a>
             </div>

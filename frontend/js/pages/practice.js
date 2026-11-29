@@ -12,7 +12,7 @@ const PracticePage = {
     async render(container) {
         this._container = container;
         container.innerHTML = `
-            ${Components.heroBanner('Practice Sheets', 'Master DSA concepts through interactive spaced-repetition quizzes, step-by-step problem ladders, and synthesis challenges.', 'Active Recall & Practice')}
+            ${Components.pageHeader('Practice Sheets', 'Master DSA concepts through spaced-repetition flashcards, quizzes, problem ladders, and synthesis challenges')}
             <div class="practice-hero-container">
                 <div id="practiceLoader">${Components.skeleton('100%', '300px')}</div>
                 <div id="practiceMain" style="display: none;">
@@ -47,10 +47,8 @@ const PracticePage = {
 
             if (this._lectures.length === 0) {
                 container.innerHTML = `
-                    ${Components.pageHeader('Practice Sheets', 'Test conceptual understanding, build pattern mastery step-by-step, and practice real LeetCode problems.', 'red', 'Interactive Assignments & MCQs', 'file-check-2')}
-                    <div class="practice-hero-container">
-                        ${Components.emptyState(Icons.svg('file-check-2', {class: 'icon-xl', style: 'width: 32px; height: 32px;'}), 'No practice sheets yet! Process lectures in Lecture Library.')}
-                    </div>
+                    ${Components.pageHeader('Practice Sheets', 'Master DSA concepts through spaced-repetition flashcards, quizzes, problem ladders, and synthesis challenges')}
+                    ${Components.emptyState(Icons.svg('file-check-2', {class: 'icon-xl'}), 'No practice sheets yet. Process a lecture in Lecture Library to generate quizzes and ladders', 'Open Lecture Library', '#/library')}
                 `;
                 return;
             }
@@ -149,13 +147,13 @@ const PracticePage = {
 
                 <div class="practice-hub-right">
                     <div class="hub-metrics-group">
-                        <button type="button" class="btn-ghost btn-sm flex-row gap-sm" data-action="open-framework-modal" title="Open complete Problem-Solving Framework Guide" style="color: var(--color-accent-green); border-color: rgba(17,255,153,0.3); background: rgba(17,255,153,0.06);">
+                        <button type="button" class="btn-ghost btn-sm flex-row gap-sm" data-action="open-framework-modal" title="Open Problem-Solving Framework Guide">
                             ${Icons.svg('clipboard-check', {class: 'icon-xs'})} Framework Checklist
                         </button>
-                        <span class="status-pill" style="color: #60a5fa; border-color: rgba(96,165,250,0.3); background: rgba(96,165,250,0.06);" title="Pre-Practice Flashcards">${Icons.svg('brain', {class: 'icon-xs'})} ${flashcardCount} Flashcards</span>
-                        ${mcqCount ? `<span class="status-pill extracted" title="MCQ Questions">${Icons.svg('help-circle', {class: 'icon-xs'})} ${mcqCount} MCQs</span>` : ''}
-                        ${ladderCount ? `<span class="status-pill" style="color: var(--color-accent-yellow); border-color: rgba(255,197,61,0.3); background: rgba(255,197,61,0.05);" title="Concept Steps">${Icons.svg('layers', {class: 'icon-xs'})} ${ladderCount} Steps</span>` : ''}
-                        ${problemCount ? `<span class="status-pill completed" title="Problems Discussed">${Icons.svg('code-2', {class: 'icon-xs'})} ${problemCount} Problems</span>` : ''}
+                        <span class="status-pill" title="Pre-Practice Flashcards">${Icons.svg('brain', {class: 'icon-xs'})} ${flashcardCount} Flashcards</span>
+                        ${mcqCount ? `<span class="status-pill" title="MCQ Questions">${Icons.svg('help-circle', {class: 'icon-xs'})} ${mcqCount} MCQs</span>` : ''}
+                        ${ladderCount ? `<span class="status-pill" title="Concept Steps">${Icons.svg('layers', {class: 'icon-xs'})} ${ladderCount} Steps</span>` : ''}
+                        ${problemCount ? `<span class="status-pill" title="Problems Discussed">${Icons.svg('code-2', {class: 'icon-xs'})} ${problemCount} Problems</span>` : ''}
                     </div>
                 </div>
             </div>
@@ -388,13 +386,17 @@ const PracticePage = {
 
     _handleDocumentClick(e) {
         // --- Flashcard Deck Interactions ---
-        const flipCardTarget = e.target.closest('[data-action="flip-flashcard"]');
-        if (flipCardTarget) {
-            const card = flipCardTarget.closest('.flashcard-3d-card');
-            if (card) {
-                card.classList.toggle('flipped');
+        if (e.target.closest('.card-back-footer')) {
+            // Rating buttons inside card-back-footer should not flip the card
+        } else {
+            const flipCardTarget = e.target.closest('[data-action="flip-flashcard"]');
+            if (flipCardTarget) {
+                const card = flipCardTarget.closest('.flashcard-3d-card');
+                if (card) {
+                    card.classList.toggle('flipped');
+                }
+                return;
             }
-            return;
         }
 
         const flipBtn = e.target.closest('[data-action="flip-current-flashcard"]');
@@ -603,38 +605,15 @@ const PracticePage = {
             return;
         }
 
-        // Toggle Stage Accordion
-        const stageToggleBtn = e.target.closest('[data-action="toggle-stage"]');
-        if (stageToggleBtn) {
-            const targetId = stageToggleBtn.dataset.target;
-            const body = document.getElementById(targetId);
-            const box = stageToggleBtn.closest('.checklist-stage-box');
-            if (body && box) {
-                const isClosed = body.style.display === 'none';
-                body.style.display = isClosed ? 'block' : 'none';
-                box.classList.toggle('open', isClosed);
-            }
-            return;
-        }
-
-        // Toggle All Stages
+        // Toggle All Stages (native <details>)
         const toggleAllBtn = e.target.closest('[data-action="toggle-all-stages"]');
         if (toggleAllBtn) {
             const scope = toggleAllBtn.dataset.scope;
             const card = document.getElementById(`checklistCard-${scope}`);
             if (card) {
-                const boxes = card.querySelectorAll('.checklist-stage-box');
-                const anyClosed = Array.from(boxes).some(b => !b.classList.contains('open'));
-                boxes.forEach(b => {
-                    const body = b.querySelector('.stage-accordion-body');
-                    if (anyClosed) {
-                        b.classList.add('open');
-                        if (body) body.style.display = 'block';
-                    } else {
-                        b.classList.remove('open');
-                        if (body) body.style.display = 'none';
-                    }
-                });
+                const boxes = card.querySelectorAll('details.checklist-stage-box');
+                const anyClosed = Array.from(boxes).some(b => !b.open);
+                boxes.forEach(b => { b.open = anyClosed; });
             }
             return;
         }
@@ -666,11 +645,10 @@ const PracticePage = {
             if (card) {
                 const bonusStage = card.querySelector('.bonus-stage');
                 if (bonusStage) {
-                    const body = bonusStage.querySelector('.stage-accordion-body');
-                    bonusStage.classList.add('open', 'verbal-highlight');
-                    if (body) body.style.display = 'block';
+                    bonusStage.open = true;
+                    bonusStage.classList.add('verbal-highlight');
                     bonusStage.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    App.showToast('Live Interview Verbal Protocol highlighted!', 'info');
+                    App.showToast('Live Interview Verbal Protocol highlighted', 'info');
                 }
             }
             return;
@@ -816,7 +794,7 @@ const PracticePage = {
     _renderFlashcardsTab() {
         const flashcards = this._lectureDetails?.flashcards || [];
         if (!flashcards.length) {
-            return Components.emptyState(Icons.svg('brain', {style: 'width: 48px; height: 48px;'}), 'No flashcards available for this lecture yet. Click AI Refresh above to generate them!');
+            return Components.emptyState(Icons.svg('brain', {class: 'icon-xl'}), 'No flashcards available for this lecture yet');
         }
 
         return Components.flashcardDeck(flashcards, this._selectedLectureId);

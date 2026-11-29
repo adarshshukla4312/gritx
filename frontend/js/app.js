@@ -15,6 +15,8 @@ const App = {
     init() {
         window.addEventListener('hashchange', () => this.route());
         document.getElementById('menuToggle')?.addEventListener('click', () => this.toggleSidebar());
+        document.getElementById('drawerCloseBtn')?.addEventListener('click', () => this.toggleSidebar(false));
+        document.getElementById('sidebarBackdrop')?.addEventListener('click', () => this.toggleSidebar(false));
         
         // Setup global event listeners
         this.setupGlobalListeners();
@@ -124,43 +126,44 @@ const App = {
         }
         
         // Close mobile sidebar on navigation
-        document.getElementById('sidebar')?.classList.remove('open');
+        this.toggleSidebar(false);
+        this.refreshSidebarStats();
+    },
+
+    async refreshSidebarStats() {
+        const statsContainer = document.getElementById('sidebarStats');
+        if (!statsContainer) return;
+        try {
+            const stats = await API.stats();
+            if (stats) {
+                statsContainer.innerHTML = `
+                    <div class="sidebar-stat">
+                        <div class="value">${stats.processed_count || 0}/${stats.total_lectures || 0}</div>
+                        <div class="label">Processed</div>
+                    </div>
+                    <div class="sidebar-stat">
+                        <div class="value">${stats.total_problems || 0}</div>
+                        <div class="label">Problems</div>
+                    </div>
+                    <div class="sidebar-stat">
+                        <div class="value">${stats.solved_count || 0}</div>
+                        <div class="label">Solved</div>
+                    </div>
+                    <div class="sidebar-stat">
+                        <div class="value">${stats.total_attempts || 0}</div>
+                        <div class="label">Attempts</div>
+                    </div>
+                `;
+            }
+        } catch (e) {
+            console.error("Failed to load app stats", e);
+        }
     },
     
     async loadSidebar() {
         try {
-            // Load hardware status
             await this.updateHardwareStatus(false);
-
-            // Load aggregate stats
-            const statsContainer = document.getElementById('sidebarStats');
-            if (statsContainer) {
-                try {
-                    const stats = await API.stats();
-                    if (stats) {
-                        statsContainer.innerHTML = `
-                            <div class="sidebar-stat">
-                                <div class="value">${stats.processed_count || 0}/${stats.total_lectures || 0}</div>
-                                <div class="label">Processed</div>
-                            </div>
-                            <div class="sidebar-stat">
-                                <div class="value">${stats.total_problems || 0}</div>
-                                <div class="label">Problems</div>
-                            </div>
-                            <div class="sidebar-stat">
-                                <div class="value">${stats.solved_count || 0}</div>
-                                <div class="label">Solved</div>
-                            </div>
-                            <div class="sidebar-stat">
-                                <div class="value">${stats.total_attempts || 0}</div>
-                                <div class="label">Attempts</div>
-                            </div>
-                        `;
-                    }
-                } catch(e) {
-                    console.error("Failed to load app stats", e);
-                }
-            }
+            await this.refreshSidebarStats();
         } catch (error) {
             console.error('Failed to load sidebar data:', error);
         }
@@ -203,7 +206,8 @@ const App = {
             const isHetero = hwData.device === 'heterogeneous';
             const isGpu = !isBattery && (isHetero || hwData.device === 'cuda' || (hwData.label && hwData.label.toLowerCase().includes('cuda')));
             
-            const title = hwData.title || (isBattery ? '🔋 CPU Engine (Battery)' : (isHetero ? '⚡ Dual CPU + iGPU' : (isGpu ? 'GPU Acceleration' : 'CPU Engine')));
+            const rawTitle = hwData.title || (isBattery ? 'CPU Engine (Battery)' : (isHetero ? 'Dual CPU + iGPU' : (isGpu ? 'GPU Acceleration' : 'CPU Engine')));
+            const title = rawTitle.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').trim();
             const sub = hwData.model || (isBattery ? `${hwData.battery_percent || 0}% Battery · CPU int8` : (isHetero ? 'Intel Iris Xe · OpenVINO' : (isGpu ? 'NVIDIA CUDA · fp16' : 'Standard Mode')));
             const iconName = isBattery ? (hwData.plugged_in ? 'battery-charging' : 'battery') : (isGpu ? 'zap' : 'activity');
             const wrapperClass = isBattery ? 'battery' : (isGpu ? 'gpu' : 'cpu');
@@ -295,52 +299,68 @@ const App = {
     },
     
     showModal(html) {
-        const overlay = document.getElementById('modalOverlay');
-        if (!overlay) return;
-        overlay.innerHTML = html;
-        overlay.style.display = 'flex';
-        requestAnimationFrame(() => overlay.classList.add('active'));
-        Icons.render(overlay);
+        const dialog = document.getElementById('modalOverlay');
+        if (!dialog) return;
+        this._lastFocusedEl = document.activeElement;
+        dialog.innerHTML = html;
+        Icons.render(dialog);
 
-        // Escape key dismiss handler
-        if (this._activeModalEscHandler) {
-            document.removeEventListener('keydown', this._activeModalEscHandler);
+        if (typeof dialog.showModal === 'function') {
+            if (!dialog.open) dialog.showModal();
+        } else {
+            dialog.setAttribute('open', '');
         }
-        this._activeModalEscHandler = (e) => {
-            if (e.key === 'Escape') {
-                App.closeModal();
-            }
-        };
-        document.addEventListener('keydown', this._activeModalEscHandler);
+        document.getElementById('app')?.setAttribute('inert', '');
 
-        // Close on overlay backdrop click
-        overlay.onclick = (e) => {
-            if (e.target === overlay) App.closeModal();
+        // Close on backdrop click (native <dialog> targets dialog itself)
+        dialog.onclick = (e) => {
+            if (e.target === dialog) App.closeModal();
+        };
+
+        // Handle native Escape / cancel event
+        dialog.oncancel = (e) => {
+            e.preventDefault();
+            App.closeModal();
         };
 
         // Close on close button delegation
-        overlay.querySelectorAll('[data-action="close-modal"]').forEach(btn => {
+        dialog.querySelectorAll('[data-action="close-modal"]').forEach(btn => {
             btn.onclick = () => App.closeModal();
         });
     },
     
     closeModal() {
-        const overlay = document.getElementById('modalOverlay');
-        if (overlay) {
-            overlay.classList.remove('active');
-            if (this._activeModalEscHandler) {
-                document.removeEventListener('keydown', this._activeModalEscHandler);
-                this._activeModalEscHandler = null;
+        const dialog = document.getElementById('modalOverlay');
+        if (dialog) {
+            if (typeof dialog.close === 'function' && dialog.open) {
+                dialog.close();
+            } else {
+                dialog.removeAttribute('open');
             }
-            setTimeout(() => {
-                overlay.style.display = 'none';
-                overlay.innerHTML = '';
-            }, 220);
+            dialog.innerHTML = '';
+        }
+        document.getElementById('app')?.removeAttribute('inert');
+        if (this._lastFocusedEl && typeof this._lastFocusedEl.focus === 'function') {
+            this._lastFocusedEl.focus();
+            this._lastFocusedEl = null;
         }
     },
     
-    toggleSidebar() {
-        document.getElementById('sidebar')?.classList.toggle('open');
+    toggleSidebar(forceOpen = null) {
+        const sidebar = document.getElementById('sidebar');
+        const backdrop = document.getElementById('sidebarBackdrop');
+        const toggleBtn = document.getElementById('menuToggle');
+        const main = document.getElementById('mainContent');
+        if (!sidebar) return;
+
+        const nextOpen = forceOpen === null ? !sidebar.classList.contains('open') : Boolean(forceOpen);
+        sidebar.classList.toggle('open', nextOpen);
+        backdrop?.classList.toggle('active', nextOpen);
+        toggleBtn?.setAttribute('aria-expanded', String(nextOpen));
+        if (main) {
+            if (nextOpen) main.setAttribute('inert', '');
+            else main.removeAttribute('inert');
+        }
     }
 };
 

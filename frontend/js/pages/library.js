@@ -32,6 +32,7 @@ window.LibraryPage = {
             
             this.renderList();
             this.bindEvents();
+            App.refreshSidebarStats();
             
             // If any lectures are currently processing on page load/refresh, start polling and fetch their logs immediately
             const activeJobs = this._lectures.filter(l => l.status === 'processing' || l.status === 'starting');
@@ -70,7 +71,7 @@ window.LibraryPage = {
     },
     
     getLayoutHtml(loading = false) {
-        const banner = Components.heroBanner('Lecture Library', 'Manage and process your offline DSA lecture recordings with automated transcription, concept extraction, and question synthesis.', 'Course Repository');
+        const banner = Components.pageHeader('Lecture Library', 'Manage and process offline DSA lecture recordings with transcription, concept extraction, and practice synthesis');
         if (loading) {
             const skeletons = Array(5).fill(0).map(() => Components.skeletonCard()).join('');
             return `
@@ -92,8 +93,8 @@ window.LibraryPage = {
                 <div class="active-processing-header">
                     <div class="flex-row gap-sm" style="align-items: center;">
                         <span class="processing-pulse-dot"></span>
-                        <h2 class="heading-sm" style="margin: 0; color: var(--color-ink);">Currently Processing</h2>
-                        <span id="activeJobBadge" class="status-pill blue">1 Active</span>
+                        <h2 class="heading-sm" style="margin: 0; color: var(--text-primary);">Currently Processing</h2>
+                        <span id="activeJobBadge" class="status-pill">1 Active</span>
                     </div>
                 </div>
                 <div id="activeProcessingList" class="flex-col gap-md">
@@ -102,20 +103,20 @@ window.LibraryPage = {
             </div>
 
             <!-- Lecture Folder Selector Bar -->
-            <div class="glass-card flex-row gap-md" style="align-items: center; justify-content: space-between; margin-bottom: 1rem; padding: 10px 16px; background: rgba(255,255,255,0.03);">
-                <div class="flex-row gap-sm" style="align-items: center; overflow: hidden; flex: 1;">
-                    <span style="color: var(--color-brand);">${Icons.svg('folder', {class: 'icon-sm'})}</span>
-                    <span class="body-sm" style="color: var(--color-ash); font-weight: 500; white-space: nowrap;">Lectures Folder:</span>
-                    <span id="currentLectureDir" class="code-badge" style="font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 65%; cursor: pointer;" title="Click to change lecture directory">${this._currentLectureDir || 'Detecting...'}</span>
+            <div class="glass-card lecture-folder-bar">
+                <div class="lecture-folder-info">
+                    <span style="color: var(--text-muted); display: inline-flex;">${Icons.svg('folder', {class: 'icon-sm'})}</span>
+                    <span class="body-sm" style="color: var(--text-muted); font-weight: 500; white-space: nowrap;">Lectures Folder:</span>
+                    <span id="currentLectureDir" class="lecture-folder-path" title="Click to change lecture directory">${Utils.escapeHtml(this._currentLectureDir || 'Detecting')}</span>
                 </div>
-                <button class="btn-ghost" id="changeFolderBtn" style="flex-shrink: 0; padding: 6px 14px; font-size: 0.82rem;">Change Folder</button>
+                <button class="btn-ghost btn-sm" id="changeFolderBtn" style="flex-shrink: 0;">Change Folder</button>
             </div>
 
-            <div class="glass-card flex-row gap-md" style="align-items: center; margin-bottom: 1.5rem; padding: 10px 16px; flex-wrap: wrap;">
-                <div style="flex: 1; min-width: 220px;">
-                    ${Components.searchInput('Search by title or filename...', 'librarySearch')}
+            <div class="glass-card flex-row gap-md" style="align-items: center; margin-bottom: 1.5rem; padding: 12px 16px; flex-wrap: wrap;">
+                <div style="flex: 3 1 220px; min-width: 0;">
+                    ${Components.searchInput('Search lectures', 'librarySearch')}
                 </div>
-                <div style="width: 140px; flex-shrink: 0;">
+                <div style="flex: 1 1 130px; min-width: 120px;">
                     ${Components.select([
                         'All', 'New', 'Incomplete', 'Complete'
                     ], 'libraryStatusFilter', 'All')}
@@ -192,7 +193,12 @@ window.LibraryPage = {
         
         if (listContainer) {
             if (filtered.length === 0) {
-                listContainer.innerHTML = Components.emptyState(Icons.svg('inbox', {style: 'width: 48px; height: 48px;'}), 'No lectures found matching your criteria.');
+                listContainer.innerHTML = `
+                <div class="empty-state">
+                    <div class="icon">${Icons.svg('inbox', {class: 'icon-xl'})}</div>
+                    <div class="message">No lectures match your current search or filter</div>
+                    <button type="button" class="btn-ghost btn-sm cta" data-action="reset-library-filters">Reset Filters</button>
+                </div>`;
             } else {
                 listContainer.innerHTML = filtered.map(l => Components.lectureCard(l, this._pipelineHash)).join('');
             }
@@ -264,6 +270,16 @@ window.LibraryPage = {
                 return;
             }
             
+            if (action === 'reset-library-filters') {
+                if (searchInput) {
+                    searchInput.value = '';
+                    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+                }
+                if (statusSelect) statusSelect.value = 'All';
+                this.renderList();
+                return;
+            }
+
             if (action === 'rescan') {
                 await this.handleRescan(btn);
                 return;
@@ -373,23 +389,6 @@ window.LibraryPage = {
             btn.style.pointerEvents = 'none';
         }
         
-        // 1. Smooth Anime.js transition on source card
-        const card = document.querySelector(`.lecture-card[data-lecture-id="${id}"]`);
-        if (card && window.anime) {
-            try {
-                await anime({
-                    targets: card,
-                    translateY: -24,
-                    opacity: [1, 0],
-                    scale: [1, 0.96],
-                    duration: 220,
-                    easing: 'easeOutQuad'
-                }).finished;
-            } catch (err) {
-                // Ignore animation interrupt
-            }
-        }
-        
         try {
             const res = await API.lectures.process(id, skipTranscription);
             if (res && res.status === 'already_running') {
@@ -405,22 +404,7 @@ window.LibraryPage = {
             
             // Re-render list to immediately place the card into the Active Processing section at the top
             this.renderList();
-            
-            // Smoothly scroll to top so the active processing card is immediately front-and-center
             window.scrollTo({ top: 0, behavior: 'smooth' });
-            
-            // Animate active processing section entry
-            const activeContainer = document.getElementById('activeProcessingContainer');
-            if (activeContainer && window.anime) {
-                anime({
-                    targets: activeContainer,
-                    opacity: [0, 1],
-                    translateY: [-16, 0],
-                    duration: 350,
-                    easing: 'easeOutCubic'
-                });
-            }
-            
             this.startPolling(id);
         } catch (err) {
             App.showToast('Failed to start lecture processing: ' + (err.message || ''), 'error');

@@ -6,48 +6,33 @@
 
 const Components = {
 
-    // ── Glow Page Header ─────────────────────────────────────────────
+    // ── Unified App Page Header ───────────────────────────────────────
     pageHeader(title, subtitle, glowColor = 'blue', pillText = '', icon = '') {
-        const iconHtml = icon ? Icons.svg(icon, {class: 'icon-lg', style: 'margin-right: 10px; vertical-align: -2px;'}) : '';
+        const iconHtml = icon ? Icons.svg(icon, {class: 'icon-lg', style: 'color: var(--text-muted);'}) : '';
         const titleStr = typeof title === 'string' ? title : '';
         const isHtml = titleStr.includes('<svg') || titleStr.includes('<i');
         const titleContent = isHtml ? titleStr : `${iconHtml}${Utils.escapeHtml(titleStr)}`;
         return `
-        <div class="page-header">
-            ${pillText ? `
-            <div class="badge-pill" style="margin-bottom: 8px;">
-                ${Icons.svg('sparkles', {class: 'icon-sm', style: 'color: var(--color-accent-blue);'})}
-                <span>${Utils.escapeHtml(pillText)}</span>
-            </div>` : ''}
-            <h1 class="display-xl" style="display: flex; align-items: center;">${titleContent}</h1>
-            ${subtitle ? `<p class="body-sm page-subtitle" style="margin-top: 6px; color: var(--color-ash);">${Utils.escapeHtml(subtitle)}</p>` : ''}
-        </div>`;
+        <header class="page-header">
+            <h1 class="display-xl">${titleContent}</h1>
+            ${subtitle ? `<p class="page-subtitle">${Utils.escapeHtml(subtitle)}</p>` : ''}
+        </header>`;
     },
 
-    // ── Hero Banner (Home page) ──────────────────────────────────────
+    // ── Hero Banner (Unified with Page Header for App Consistency) ───
     heroBanner(title, description, pillText = '') {
-        return `
-        <div class="hero-banner">
-            ${pillText ? `
-            <div class="badge-pill" style="margin-bottom: 16px;">
-                ${Icons.svg('sparkles', {class: 'icon-sm', style: 'color: var(--color-accent-green);'})}
-                <span>${Utils.escapeHtml(pillText)}</span>
-            </div>` : ''}
-            <h1 class="display-xxl" style="margin-bottom: 12px;">${Utils.escapeHtml(title)}</h1>
-            <p class="body-lg" style="max-width: 820px; margin: 0; line-height: 1.6;">
-                ${Utils.escapeHtml(description)}
-            </p>
-        </div>`;
+        return Components.pageHeader(title, description);
     },
 
-    // ── Stat Card (Clickable) ─────────────────────────────────────────
-    statCard(value, label, href = '') {
+    // ── Stat Card (Clickable, with comparative context) ──────────────
+    statCard(value, label, href = '', context = '') {
         const tag = href ? 'a' : 'div';
         const hrefAttr = href ? ` href="${Utils.escapeHtml(href)}"` : '';
         return `
         <${tag} class="stat-card"${hrefAttr}>
             <div class="value">${Utils.escapeHtml(String(value))}</div>
             <div class="label">${Utils.escapeHtml(label)}</div>
+            ${context ? `<div class="stat-context">${Utils.escapeHtml(context)}</div>` : ''}
         </${tag}>`;
     },
 
@@ -141,7 +126,7 @@ const Components = {
     },
 
     // ── Search Input (with Clear button) ──────────────────────────────
-    searchInput(placeholder = 'Search...', id = 'searchInput') {
+    searchInput(placeholder = 'Search', id = 'searchInput') {
         return `
         <div class="search-input-wrapper">
             ${Icons.svg('search', {class: 'search-icon'})}
@@ -216,7 +201,7 @@ const Components = {
         } else if (isOutdated) {
             actionBtn = `<button class="btn-ghost btn-sm" data-action="reprocess" data-id="${Utils.escapeHtml(lecture.id)}">${Icons.svg('refresh-cw', {class: 'icon-sm'})} Re-process</button>`;
         } else if (status === 'transcribed') {
-            actionBtn = `<button class="btn-primary btn-sm" data-action="extract" data-id="${Utils.escapeHtml(lecture.id)}">${Icons.svg('sparkles', {class: 'icon-sm'})} Extract</button>`;
+            actionBtn = `<button class="btn-primary btn-sm" data-action="extract" data-id="${Utils.escapeHtml(lecture.id)}">${Icons.svg('code-2', {class: 'icon-sm'})} Extract</button>`;
         } else {
             actionBtn = `<button class="btn-ghost btn-sm" data-action="rerun" data-id="${Utils.escapeHtml(lecture.id)}">${Icons.svg('refresh-cw', {class: 'icon-sm'})} Re-run</button>`;
         }
@@ -230,10 +215,9 @@ const Components = {
                         <span>${Utils.escapeHtml(parsed.topic)}</span>
                         ${parsed.module ? `<span class="lecture-module-pill">${Utils.escapeHtml(parsed.module)}</span>` : ''}
                     </div>
-                    <div class="lecture-meta">
-                        ${Icons.svg('file-text', {class: 'icon-sm'})}
-                        <span>${Utils.escapeHtml(lecture.filename || '')}</span>
-                        ${sizeMB ? `<span class="meta-dot">•</span>${Icons.svg('hard-drive', {class: 'icon-sm'})}<span>${sizeMB}</span>` : ''}
+                    <div class="lecture-meta" style="gap: 12px;">
+                        <span class="lecture-meta-item">${Icons.svg('file-text', {class: 'icon-sm'})}<span>${Utils.escapeHtml(lecture.filename || '')}</span></span>
+                        ${sizeMB ? `<span class="lecture-meta-item">${Icons.svg('hard-drive', {class: 'icon-sm'})}<span>${sizeMB}</span></span>` : ''}
                     </div>
                     ${topics.length ? `<div class="lecture-tags">${topics.slice(0, 5).map(t => `<span class="tag-pill">${Utils.escapeHtml(t)}</span>`).join('')}</div>` : ''}
                 </div>
@@ -538,10 +522,9 @@ const Components = {
             <div class="card-footer-strip">
                 <div class="card-meta-inline">
                     ${ts.length === 2 ? `<span class="meta-item">${Icons.svg('clock', {class: 'icon-xs'})} ${Utils.formatTimestampRange(ts)}</span>` : ''}
-                    ${matchedProblem?.difficulty ? `<span class="meta-dot">•</span><span class="meta-item ${matchedProblem.difficulty.toLowerCase()}">${Utils.escapeHtml(matchedProblem.difficulty)}</span>` : ''}
-                    ${hasApproaches ? `<span class="meta-dot">•</span><span class="meta-item approaches-count-pill">${approaches.length} Approaches</span>` : ''}
+                    ${matchedProblem?.difficulty ? `<span class="meta-item ${matchedProblem.difficulty.toLowerCase()}">${Utils.escapeHtml(matchedProblem.difficulty)}</span>` : ''}
                     ${matchedProblem?.platform ? `<span class="meta-item muted">${Utils.escapeHtml(matchedProblem.platform)}</span>` : ''}
-                    ${hasCode ? `<span class="meta-dot">•</span><span class="meta-item">${Icons.svg('code', {class: 'icon-xs'})} Java</span>` : ''}
+                    ${hasCode ? `<span class="meta-item">${Icons.svg('code', {class: 'icon-xs'})} Java</span>` : ''}
                 </div>
 
                 <div class="explore-action">
@@ -624,54 +607,28 @@ const Components = {
 
         const availableLangs = Object.keys(codes);
 
-        // Case 1: No code generated yet -> Render blurred frosted placeholder with Generate Code button
+        // Case 1: No code generated yet -> Clean synthesis prompt card (no fake blurred code)
         if (availableLangs.length === 0) {
             return `
             <div class="approach-code-section" data-approach-idx="${aIdx}" data-problem-idx="${problemIdx}">
-                <div class="codeblock-frosted-container">
-                    <!-- Realistic blurred code mockup underneath -->
-                    <div class="codeblock-mock-backdrop" aria-hidden="true">
-                        <div class="codeblock-line"><span class="codeblock-gutter">1</span><span class="codeblock-content"><span class="cb-token cb-token-keyword">class</span> <span class="cb-token cb-token-type">Solution</span> {</span></div>
-                        <div class="codeblock-line"><span class="codeblock-gutter">2</span><span class="codeblock-content">&nbsp;&nbsp;&nbsp;&nbsp;<span class="cb-token cb-token-keyword">public</span> <span class="cb-token cb-token-type">int</span>[] <span class="cb-token cb-token-call">solve</span>(<span class="cb-token cb-token-type">int</span>[] nums) {</span></div>
-                        <div class="codeblock-line"><span class="codeblock-gutter">3</span><span class="codeblock-content">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cb-token cb-token-comment">// Invariant initialization from pseudocode</span></span></div>
-                        <div class="codeblock-line"><span class="codeblock-gutter">4</span><span class="codeblock-content">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cb-token cb-token-keyword">int</span> n = nums.length, last = 0;</span></div>
-                        <div class="codeblock-line"><span class="codeblock-gutter">5</span><span class="codeblock-content">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cb-token cb-token-keyword">for</span> (<span class="cb-token cb-token-keyword">int</span> i = 0; i &lt; n; i++) {</span></div>
-                        <div class="codeblock-line"><span class="codeblock-gutter">6</span><span class="codeblock-content">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cb-token cb-token-keyword">if</span> (condition) <span class="cb-token cb-token-keyword">continue</span>;</span></div>
-                        <div class="codeblock-line"><span class="codeblock-gutter">7</span><span class="codeblock-content">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;last++;</span></div>
-                        <div class="codeblock-line"><span class="codeblock-gutter">8</span><span class="codeblock-content">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;}</span></div>
-                        <div class="codeblock-line"><span class="codeblock-gutter">9</span><span class="codeblock-content">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cb-token cb-token-keyword">return</span> result;</span></div>
-                        <div class="codeblock-line"><span class="codeblock-gutter">10</span><span class="codeblock-content">&nbsp;&nbsp;&nbsp;&nbsp;}</span></div>
-                        <div class="codeblock-line"><span class="codeblock-gutter">11</span><span class="codeblock-content">}</span></div>
+                <div class="glass-card" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; background: var(--bg-dark);">
+                    <div>
+                        <h4 class="heading-sm" style="margin-bottom: 4px;">Implementation Code</h4>
+                        <p class="body-sm" style="color: var(--text-muted);">Synthesize runnable solutions for all approaches in your target language.</p>
                     </div>
-
-                    <!-- Frosted glass overlay -->
-                    <div class="codeblock-frosted-overlay">
-                        <div class="frosted-glass-card">
-                            <div class="frosted-badge">
-                                ${Icons.svg('code', {class: 'icon-xs'})}
-                                <span>Code Synthesis</span>
-                            </div>
-                            <h4 class="frosted-title">Implementation Code</h4>
-                            <p class="frosted-subtitle">Generate production-ready code directly for all approaches using DeepSeek V4.1 Flash.</p>
-                            
-                            <div class="frosted-controls">
-                                <div class="frosted-select-wrap">
-                                    <select class="frosted-lang-select" data-role="lang-select">
-                                        <option value="java" selected>☕ Java (OpenJDK 17)</option>
-                                        <option value="python">🐍 Python 3</option>
-                                        <option value="cpp">⚡ C++ (C++20)</option>
-                                        <option value="typescript">📘 TypeScript</option>
-                                        <option value="javascript">📜 JavaScript</option>
-                                        <option value="go">🐹 Go</option>
-                                    </select>
-                                </div>
-
-                                <button type="button" class="btn-primary frosted-action-btn" data-action="generate-code" data-approach-idx="${aIdx}" data-problem-idx="${problemIdx}">
-                                    ${Icons.svg('sparkles', {class: 'icon-sm'})}
-                                    <span>Generate Code (All Approaches)</span>
-                                </button>
-                            </div>
-                        </div>
+                    <div class="frosted-controls" style="width: auto; justify-content: flex-end;">
+                        <select class="select" data-role="lang-select" style="width: auto; min-width: 150px;">
+                            <option value="java" selected>Java (OpenJDK 17)</option>
+                            <option value="python">Python 3</option>
+                            <option value="cpp">C++ (C++20)</option>
+                            <option value="typescript">TypeScript</option>
+                            <option value="javascript">JavaScript</option>
+                            <option value="go">Go</option>
+                        </select>
+                        <button type="button" class="btn-primary" data-action="generate-code" data-approach-idx="${aIdx}" data-problem-idx="${problemIdx}">
+                            ${Icons.svg('code-2', {class: 'icon-sm'})}
+                            <span>Generate Code</span>
+                        </button>
                     </div>
                 </div>
             </div>`;
@@ -751,8 +708,7 @@ const Components = {
                         <span class="codeblock-status-lines">${activeLines.length} lines</span>
                     </div>
                     <div class="codeblock-status-right">
-                        ${Icons.svg('sparkles', {class: 'icon-xs', style: 'color: #38bdf8;'})}
-                        <span>DeepSeek V4.1 Flash</span>
+                        <span>${Utils.escapeHtml(activeDef.label || activeDef.name)}</span>
                     </div>
                 </div>
             </div>
@@ -838,8 +794,8 @@ const Components = {
                                 <span class="approaches-section-sub">Select an approach tab below to switch strategies</span>
                             </div>
                             <div class="approaches-header-actions">
-                                <button type="button" class="btn-ghost btn-sm generate-all-approaches-btn" data-action="generate-all-approaches" data-problem-idx="${index}" title="Synthesize solutions for all ${approaches.length} approaches with DeepSeek V4.1 Flash">
-                                    ${Icons.svg('sparkles', {class: 'icon-xs', style: 'color: #38bdf8;'})}
+                                <button type="button" class="btn-ghost btn-sm generate-all-approaches-btn" data-action="generate-all-approaches" data-problem-idx="${index}" title="Synthesize solutions for all ${approaches.length} approaches">
+                                    ${Icons.svg('code-2', {class: 'icon-xs'})}
                                     <span>Generate Code (All Approaches)</span>
                                 </button>
                             </div>
@@ -1074,15 +1030,14 @@ const Components = {
         const date = Utils.formatDate(attempt.date);
         const time = attempt.time_min || 0;
         const diff = attempt.difficulty_felt || 3;
-        const stars = '★'.repeat(diff) + '☆'.repeat(5 - diff);
-        const hint = attempt.used_hint ? ` • ${Icons.svg('lightbulb', {class: 'icon-sm'})} Hint` : '';
+        const hint = attempt.used_hint ? ` · Hint used` : '';
 
         return `
         <div class="activity-item">
             <div class="status-icon ${iconClass}">${icon}</div>
             <div class="activity-info">
                 <div class="body-md">${Utils.escapeHtml(problemTitle || attempt.problem_id)}</div>
-                <div class="activity-meta">${date} • ${time}min • ${stars}${hint}</div>
+                <div class="activity-meta">${date} · ${time} min · Difficulty ${diff}/5${hint}</div>
             </div>
         </div>`;
     },
@@ -1168,12 +1123,12 @@ const Components = {
                     </label>
                     <label class="flex-col gap-sm">
                         <span class="caption">Time (minutes)</span>
-                        <input type="number" class="input" id="attemptTime" min="0" value="15" style="height: 38px;">
+                        <input type="number" inputmode="numeric" class="input" id="attemptTime" min="0" value="15" style="height: 38px;">
                     </label>
                 </div>
                 <label class="flex-col gap-sm" style="margin-bottom: 1.5rem;">
                     <span class="caption">Notes (optional)</span>
-                    <textarea class="input" id="attemptNotes" rows="2" placeholder="Any observations or key insights..."></textarea>
+                    <textarea class="input" id="attemptNotes" rows="2" placeholder="Observations or key insights"></textarea>
                 </label>
                 <div class="flex-row" style="justify-content: flex-end; gap: 8px;">
                     <button type="button" class="btn-ghost" data-action="close-modal">Cancel</button>
@@ -1186,17 +1141,19 @@ const Components = {
     // ── Coverage Table Row ───────────────────────────────────────────
     coverageRow(pattern, solved, total) {
         const pct = total > 0 ? Math.round((solved / total) * 100) : 0;
-        const barColor = pct >= 75 ? 'var(--color-accent-green)' : pct >= 40 ? 'var(--color-accent-yellow)' : 'var(--color-accent-red)';
+        const barColor = pct >= 75 ? 'var(--positive)' : pct >= 40 ? 'var(--warning)' : 'var(--accent)';
 
         return `
         <tr>
-            <td class="body-sm"><strong>${Utils.escapeHtml(pattern)}</strong></td>
-            <td class="caption" style="text-align: center;">${solved}</td>
-            <td class="caption" style="text-align: center;">${total}</td>
+            <td class="body-sm">${Utils.escapeHtml(pattern || '—')}</td>
+            <td class="num">${solved ?? '—'}</td>
+            <td class="num">${total ?? '—'}</td>
             <td>
-                <div class="flex-row gap-sm" style="align-items: center;">
-                    <div class="coverage-bar" style="width: ${pct}%; background: ${barColor}; max-width: 120px;"></div>
-                    <span class="caption">${pct}%</span>
+                <div class="coverage-cell-bar">
+                    <div class="coverage-bar-track">
+                        <div class="coverage-bar" style="width: ${pct}%; background: ${barColor};"></div>
+                    </div>
+                    <span class="coverage-pct">${pct}%</span>
                 </div>
             </td>
         </tr>`;
@@ -1454,7 +1411,6 @@ const Components = {
                 <div class="checklist-header-left">
                     <div class="checklist-title-row">
                         <h3 class="checklist-title">
-                            <span class="checklist-sparkle-icon">${Icons.svg('sparkles', {class: 'icon-xs'})}</span>
                             <span>${Utils.escapeHtml(title)}</span>
                         </h3>
                         <span class="checklist-stage-pill" id="stageCounter-${Utils.escapeHtml(scope)}">0 of 7 Stages</span>
@@ -1494,9 +1450,9 @@ const Components = {
                 ${stages.map((stage, sIdx) => {
                     const isOpen = Boolean(defaultOpen);
                     return `
-                    <div class="checklist-stage-box ${isOpen ? 'open' : ''} ${stage.isBonus ? 'bonus-stage' : ''}" id="stageBox-${Utils.escapeHtml(scope)}-${stage.id}" data-stage-id="${stage.id}">
+                    <details class="checklist-stage-box ${stage.isBonus ? 'bonus-stage' : ''}" id="stageBox-${Utils.escapeHtml(scope)}-${stage.id}" data-stage-id="${stage.id}" ${isOpen ? 'open' : ''}>
                         <!-- Stage Accordion Header -->
-                        <div class="stage-accordion-header" data-action="toggle-stage" data-target="stageBody-${Utils.escapeHtml(scope)}-${stage.id}">
+                        <summary class="stage-accordion-header">
                             <div class="stage-header-title-group">
                                 <span class="stage-index-token">${stage.num}</span>
                                 <div class="stage-title-row">
@@ -1509,10 +1465,10 @@ const Components = {
                                 <span class="stage-chip-indicator" id="stageChip-${Utils.escapeHtml(scope)}-${stage.id}">0/${stage.items.length}</span>
                                 ${Icons.svg('chevron-down', {class: 'icon-sm stage-chevron'})}
                             </div>
-                        </div>
+                        </summary>
 
                         <!-- Stage Content Body -->
-                        <div class="stage-accordion-body" id="stageBody-${Utils.escapeHtml(scope)}-${stage.id}" style="${isOpen ? '' : 'display: none;'}">
+                        <div class="stage-accordion-body" id="stageBody-${Utils.escapeHtml(scope)}-${stage.id}">
                             <div class="stage-body-summary">${Utils.escapeHtml(stage.summary)}</div>
 
                             <!-- Checklist Items -->
@@ -1614,7 +1570,7 @@ const Components = {
                                 </div>
                             ` : ''}
                         </div>
-                    </div>
+                    </details>
                     `;
                 }).join('')}
             </div>
@@ -1652,18 +1608,14 @@ const Components = {
             <!-- Top Hero Banner & Toolbar -->
             <div class="flashcard-deck-header">
                 <div class="flashcard-header-left">
-                    <div class="methodology-pill-badge" style="border-color: rgba(59,158,255,0.25); background: rgba(59,158,255,0.06); color: #60a5fa;">
-                        ${Icons.svg('brain', {class: 'icon-xs', style: 'color: #60a5fa;'})}
-                        <span>PRE-PRACTICE WARM-UP</span>
-                    </div>
-                    <h3 class="heading-lg" style="margin-top: 4px; margin-bottom: 2px;">Core Concept Flashcards</h3>
-                    <p class="caption" style="color: #94a3b8; font-size: 13px;">
-                        Warm up your intuition before coding. Review <strong>${total} critical concepts</strong>, high-stress invariants, and common edge cases.
+                    <h3 class="heading-lg" style="margin-bottom: 4px;">Core Concept Flashcards</h3>
+                    <p class="caption" style="font-size: 0.8125rem;">
+                        Review ${total} concepts, invariants, and edge cases before coding
                     </p>
                 </div>
                 <div class="flashcard-header-right">
-                    <button class="btn-ghost btn-sm flex-row gap-xs" data-action="regenerate-flashcards" data-lecture-id="${Utils.escapeHtml(lectureId)}" title="Generate fresh interview-focused cards using AI reasoning">
-                        ${Icons.svg('sparkles', {class: 'icon-xs', style: 'color: var(--color-accent-purple);'})} AI Refresh
+                    <button class="btn-ghost btn-sm flex-row gap-xs" data-action="regenerate-flashcards" data-lecture-id="${Utils.escapeHtml(lectureId)}" title="Generate fresh interview-focused cards">
+                        ${Icons.svg('refresh-cw', {class: 'icon-xs'})} Refresh Cards
                     </button>
                     <button class="btn-ghost btn-sm flex-row gap-xs" data-action="shuffle-flashcards" data-lecture-id="${Utils.escapeHtml(lectureId)}" title="Shuffle deck order">
                         ${Icons.svg('sliders', {class: 'icon-xs'})} Shuffle
@@ -1679,11 +1631,11 @@ const Components = {
                 <div class="flashcard-mastery-meta">
                     <div class="flex-row gap-xs" style="align-items: center;">
                         <span class="flashcard-counter-badge" id="fcCurrentNum-${Utils.escapeHtml(lectureId)}">Card 1 of ${total}</span>
-                        <span class="meta-dot">•</span>
+                        <span class="meta-dot">·</span>
                         <span class="flashcard-mastery-count" id="fcMasteryCount-${Utils.escapeHtml(lectureId)}">0 / ${total} Mastered</span>
                     </div>
                     <div class="flashcard-keyboard-hint">
-                        <span>⌨️ <kbd>Space</kbd> Flip • <kbd>←</kbd> <kbd>→</kbd> Navigate</span>
+                        <span><kbd>Space</kbd> Flip · <kbd>←</kbd> <kbd>→</kbd> Navigate</span>
                     </div>
                 </div>
 
@@ -1751,7 +1703,7 @@ const Components = {
 
                                         ${insight ? `
                                         <div class="flashcard-insight-box">
-                                            <div class="insight-label">${Icons.svg('sparkles', {class: 'icon-xs', style: 'color: #fbbf24;'})} Key Takeaway</div>
+                                            <div class="insight-label">${Icons.svg('lightbulb', {class: 'icon-xs'})} Key Takeaway</div>
                                             <div class="insight-text">${Utils.escapeHtml(insight)}</div>
                                         </div>` : ''}
 
@@ -1761,7 +1713,7 @@ const Components = {
                                         </div>` : ''}
                                     </div>
 
-                                    <div class="card-face-footer card-back-footer" onclick="event.stopPropagation();">
+                                    <div class="card-face-footer card-back-footer">
                                         <div class="flashcard-rating-group">
                                             <span class="rating-label">Mastery self-check:</span>
                                             <div class="flex-row gap-xs">
@@ -1769,7 +1721,7 @@ const Components = {
                                                     ${Icons.svg('rotate-cw', {class: 'icon-xs'})} Review Again
                                                 </button>
                                                 <button type="button" class="btn-ghost btn-xs rating-btn rating-mastered" data-action="rate-flashcard" data-rating="mastered" data-index="${idx}" title="I know this concept solidly">
-                                                    ${Icons.svg('check', {class: 'icon-xs'})} Got It!
+                                                    ${Icons.svg('check', {class: 'icon-xs'})} Got It
                                                 </button>
                                             </div>
                                         </div>
@@ -1801,26 +1753,26 @@ const Components = {
             <div class="flashcard-grid-view" id="fcGridView-${Utils.escapeHtml(lectureId)}" style="display: none;">
                 <div class="flex-col gap-md">
                     ${flashcards.map((fc, idx) => `
-                        <div class="flashcard-list-item glass-card" id="fcListItem-${Utils.escapeHtml(lectureId)}-${idx}">
-                            <div class="flex-between" style="cursor: pointer;" data-action="toggle-list-card" data-target="fcListBody-${Utils.escapeHtml(lectureId)}-${idx}">
+                        <details class="flashcard-list-item glass-card" id="fcListItem-${Utils.escapeHtml(lectureId)}-${idx}">
+                            <summary class="flex-between flashcard-list-summary">
                                 <div class="flex-row gap-sm" style="align-items: center;">
                                     <span class="flashcard-index-token">${String(idx + 1).padStart(2, '0')}</span>
                                     <span class="flashcard-category-pill">${Utils.escapeHtml(fc.category || 'Core Concept')}</span>
                                     <strong class="body-sm">${Utils.escapeHtml(fc.question)}</strong>
                                 </div>
                                 <div class="flex-row gap-xs">
-                                    <span class="badge-pill" style="font-size: 11px;">Click to Reveal</span>
-                                    ${Icons.svg('chevron-down', {class: 'icon-xs'})}
+                                    <span class="badge-pill">Reveal</span>
+                                    ${Icons.svg('chevron-down', {class: 'icon-xs stage-chevron'})}
                                 </div>
-                            </div>
-                            <div class="flashcard-list-body" id="fcListBody-${Utils.escapeHtml(lectureId)}-${idx}" style="display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.06);">
-                                <div class="body-sm" style="color: #cbd5e1; line-height: 1.6; margin-bottom: 8px;">
+                            </summary>
+                            <div class="flashcard-list-body" id="fcListBody-${Utils.escapeHtml(lectureId)}-${idx}" style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--hairline);">
+                                <div class="body-sm" style="color: var(--text-secondary); line-height: 1.6; margin-bottom: 8px;">
                                     ${Utils.escapeHtml(fc.answer).replace(/\n/g, '<br>')}
                                 </div>
-                                ${fc.core_insight ? `<div class="flashcard-insight-box"><div class="insight-label">${Icons.svg('sparkles', {class: 'icon-xs'})} Key Takeaway</div><div>${Utils.escapeHtml(fc.core_insight)}</div></div>` : ''}
+                                ${fc.core_insight ? `<div class="flashcard-insight-box"><div class="insight-label">${Icons.svg('lightbulb', {class: 'icon-xs'})} Key Takeaway</div><div>${Utils.escapeHtml(fc.core_insight)}</div></div>` : ''}
                                 ${fc.code_snippet ? `<div class="flashcard-code-box"><pre><code>${Utils.escapeHtml(fc.code_snippet)}</code></pre></div>` : ''}
                             </div>
-                        </div>
+                        </details>
                     `).join('')}
                 </div>
             </div>
@@ -1869,14 +1821,14 @@ const Components = {
                     </p>
                     <button type="button" class="btn-primary flex-row gap-sm" id="btnModalNativeBrowse" style="margin: 0 auto; padding: 10px 22px; font-weight: 600; font-size: 0.9rem;">
                         ${Icons.svg('folder', {class: 'icon-sm'})}
-                        <span id="btnModalNativeBrowseText">Browse on Computer...</span>
+                        <span id="btnModalNativeBrowseText">Browse on Computer</span>
                     </button>
                 </div>
 
                 <div class="flex-row gap-sm" style="align-items: center;">
-                    <div style="flex: 1; height: 1px; background: rgba(255,255,255,0.08);"></div>
-                    <span class="body-xs" style="color: var(--color-ash); text-transform: uppercase; letter-spacing: 0.05em; font-size: 11px;">or enter / paste folder path</span>
-                    <div style="flex: 1; height: 1px; background: rgba(255,255,255,0.08);"></div>
+                    <div style="flex: 1; height: 1px; background: var(--hairline);"></div>
+                    <span class="caption">or enter folder path</span>
+                    <div style="flex: 1; height: 1px; background: var(--hairline);"></div>
                 </div>
 
                 <!-- Manual Path Input -->

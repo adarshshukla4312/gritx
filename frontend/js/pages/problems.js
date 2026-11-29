@@ -14,7 +14,7 @@ const ProblemsPage = {
         this._container = container;
         
         container.innerHTML = `
-            ${Components.heroBanner('Identified Problems', 'Explore verified algorithmic problems, core intuition breakdowns, and reconstructed Java solutions extracted directly from course lectures.', 'Problem Intelligence')}
+            ${Components.pageHeader('Identified Problems', 'Explore verified algorithmic problems, core intuition breakdowns, and reconstructed solutions extracted from course lectures')}
             <div class="two-panel">
                 <div class="panel-left glass-card" style="padding: 0; overflow: hidden; display: flex; flex-direction: column;" id="problemsLeftPanel">
                     <div class="problems-left-header" id="problemsLeftHeader">
@@ -56,8 +56,8 @@ const ProblemsPage = {
 
             if (this._lectures.length === 0) {
                 container.innerHTML = `
-                    ${Components.pageHeader('Identified Problems', 'Review extracted algorithmic problems, verbal explanations, reconstructed Java solutions, and matched LeetCode challenges.', 'green', 'Algorithmic Problem Explorer', 'code-2')}
-                    ${Components.emptyState(Icons.svg('code-2', {class: 'icon-xl', style: 'width: 32px; height: 32px;'}), 'No identified problems yet. Process lectures in the Lecture Library first.')}
+                    ${Components.pageHeader('Identified Problems', 'Explore verified algorithmic problems, core intuition breakdowns, and reconstructed solutions extracted from course lectures')}
+                    ${Components.emptyState(Icons.svg('code-2', {class: 'icon-xl'}), 'No identified problems yet. Process a lecture in Lecture Library to extract problems', 'Open Lecture Library', '#/library')}
                 `;
                 return;
             }
@@ -327,38 +327,15 @@ const ProblemsPage = {
                 return;
             }
 
-            // 9. Toggle Stage Accordion
-            const stageToggleBtn = e.target.closest('[data-action="toggle-stage"]');
-            if (stageToggleBtn) {
-                const targetId = stageToggleBtn.dataset.target;
-                const body = document.getElementById(targetId);
-                const box = stageToggleBtn.closest('.checklist-stage-box');
-                if (body && box) {
-                    const isClosed = body.style.display === 'none';
-                    body.style.display = isClosed ? 'block' : 'none';
-                    box.classList.toggle('open', isClosed);
-                }
-                return;
-            }
-
-            // 10. Toggle All Stages
+            // 10. Toggle All Stages (native <details>)
             const toggleAllBtn = e.target.closest('[data-action="toggle-all-stages"]');
             if (toggleAllBtn) {
                 const scope = toggleAllBtn.dataset.scope;
                 const card = document.getElementById(`checklistCard-${scope}`);
                 if (card) {
-                    const boxes = card.querySelectorAll('.checklist-stage-box');
-                    const anyClosed = Array.from(boxes).some(b => !b.classList.contains('open'));
-                    boxes.forEach(b => {
-                        const body = b.querySelector('.stage-accordion-body');
-                        if (anyClosed) {
-                            b.classList.add('open');
-                            if (body) body.style.display = 'block';
-                        } else {
-                            b.classList.remove('open');
-                            if (body) body.style.display = 'none';
-                        }
-                    });
+                    const boxes = card.querySelectorAll('details.checklist-stage-box');
+                    const anyClosed = Array.from(boxes).some(b => !b.open);
+                    boxes.forEach(b => { b.open = anyClosed; });
                 }
                 return;
             }
@@ -390,11 +367,10 @@ const ProblemsPage = {
                 if (card) {
                     const bonusStage = card.querySelector('.bonus-stage');
                     if (bonusStage) {
-                        const body = bonusStage.querySelector('.stage-accordion-body');
-                        bonusStage.classList.add('open', 'verbal-highlight');
-                        if (body) body.style.display = 'block';
+                        bonusStage.open = true;
+                        bonusStage.classList.add('verbal-highlight');
                         bonusStage.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                        App.showToast('Live Interview Verbal Protocol highlighted!', 'info');
+                        App.showToast('Live Interview Verbal Protocol highlighted', 'info');
                     }
                 }
                 return;
@@ -907,7 +883,7 @@ const ProblemsPage = {
             btn.style.borderColor = 'rgba(17,255,153,0.4)';
             btn.style.background = 'rgba(17,255,153,0.08)';
             btn.innerHTML = `${Icons.svg('check-circle', {class: 'icon-sm'})} Solved`;
-            App.showToast('Marked as solved! 🎉', 'success');
+            App.showToast('Marked as solved', 'success');
 
             // Log attempt to backend if available
             try {
@@ -1032,7 +1008,7 @@ const ProblemsPage = {
             });
         }, 1000);
 
-        App.showToast(`Synthesizing ${displayLangName} code for all ${approaches.length} approaches with DeepSeek V4.1 Flash...`, 'info');
+        App.showToast(`Synthesizing ${displayLangName} code for ${approaches.length} approaches`, 'info');
 
         try {
             const payload = {
@@ -1076,7 +1052,7 @@ const ProblemsPage = {
                     headerBtn.innerHTML = origHeaderHtml;
                 }
 
-                App.showToast(`Synthesized ${res.language_name || displayLangName} solutions for all ${approaches.length} approaches! 🎉`, 'success');
+                App.showToast(`Synthesized ${res.language_name || displayLangName} solutions for ${approaches.length} approaches`, 'success');
             }
         } catch (err) {
             clearInterval(timer);
