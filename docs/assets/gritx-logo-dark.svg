@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 413 128" width="413" height="128">
+  <title>GritX</title>
+  <g transform="translate(16,12.8) scale(0.4)">
+  <!-- Precision-cut octagonal G-frame (open right-mid channel + rising rung) -->
+  <path d="M 76 32 L 180 32 L 224 76 L 224 100 L 188 100 L 188 86 L 168 66 L 88 66 L 66 88 L 66 168 L 88 190 L 168 190 L 188 170 L 188 148 L 154 148 L 154 118 L 224 118 L 224 180 L 180 224 L 76 224 L 32 180 L 32 76 Z" fill="#F8FAFC"/>
+  <!-- Balanced precision-cut X inside G -->
+  <path d="M 92 160 L 152 100 L 176 100 L 116 160 Z" fill="#38BDF8"/>
+  <path d="M 92 100 L 116 100 L 128 112 L 116 124 Z" fill="#38BDF8"/>
+  <path d="M 140 148 L 152 136 L 176 160 L 152 160 Z" fill="#38BDF8"/>
+  </g>
+  <g transform="translate(144.0,30.0) scale(0.6800)"><path d="M 76 26 C 70 9 57 0 40 0 C 16 0 0 18 0 50 C 0 82 16 100 40 100 C 60 100 76 87 76 64 L 76 46 L 40 46 L 40 61 L 60 61 C 59 76 51 84 40 84 C 25 84 16 72 16 50 C 16 28 25 16 40 16 C 50 16 57 21 61 31 Z" fill="#F8FAFC" fill-rule="evenodd"/></g>
+  <g transform="translate(205.2,30.0) scale(0.6800)"><path d="M 0 0 L 42 0 C 60 0 70 11 70 28 C 70 42 62 52 48 55 L 72 100 L 53 100 L 32 57 L 16 57 L 16 100 L 0 100 Z M 16 15 L 16 42 L 40 42 C 49 42 54 37 54 28 C 54 20 49 15 40 15 Z" fill="#F8FAFC" fill-rule="evenodd"/></g>
+  <g transform="translate(262.3,30.0) scale(0.6800)"><path d="M 3 0 L 19 0 L 19 100 L 3 100 Z" fill="#F8FAFC" fill-rule="evenodd"/></g>
+  <g transform="translate(285.4,30.0) scale(0.6800)"><path d="M 0 0 L 66 0 L 66 16 L 41 16 L 41 100 L 25 100 L 25 16 L 0 16 Z" fill="#F8FAFC" fill-rule="evenodd"/></g>
+  <g transform="translate(338.5,30.0) scale(0.6800)"><path d="M 0 0 L 19 0 L 37 36 L 55 0 L 74 0 L 47 49 L 76 100 L 56 100 L 37 62 L 18 100 L -2 100 L 27 49 Z" fill="#38BDF8" fill-rule="evenodd"/></g>
+</svg>

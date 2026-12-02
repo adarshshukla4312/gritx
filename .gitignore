@@ -64,8 +64,9 @@ target/
 scratch/
 **/scratch/
 
-# Local planning notes (not published)
+# Local planning notes & agent instructions (not published)
 context/
+GEMINI.md
 
 # Eval artifacts: cached catalog databases and raw run reports
 evals/.cache/
