@@ -34,9 +34,9 @@ Transcription and dense retrieval run entirely on your local machine; only conce
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/gritx-flow-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/gritx-flow-light.svg">
-    <img alt="GritX Lecture-to-Mastery Pipeline (Animated Flow)" src="docs/assets/gritx-flow-light.svg" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/gritx-pipeline-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/gritx-pipeline-light.svg">
+    <img alt="GritX Lecture-to-Mastery Pipeline (Animated Flow)" src="docs/assets/gritx-pipeline-light.svg" width="100%">
   </picture>
 </p>
 
